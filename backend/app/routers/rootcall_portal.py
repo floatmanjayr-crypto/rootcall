@@ -588,6 +588,19 @@ def csv_cell(value):
     return "'" + text if text.lstrip().startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else text
 
 
+def require_paid_account(user: User) -> None:
+    """Number search and purchase cost real money, so only paying accounts may use them."""
+    if user.stripe_customer_id:
+        return
+    exempt = {e.strip().lower() for e in os.getenv("BILLING_EXEMPT_EMAILS", "").split(",") if e.strip()}
+    if (user.email or "").lower() in exempt:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_402_PAYMENT_REQUIRED,
+        detail="Complete payment before choosing a phone number.",
+    )
+
+
 # ============================================
 # NEW: SEARCH AVAILABLE NUMBERS FROM TELNYX
 # ============================================
@@ -605,6 +618,8 @@ async def get_available_numbers(
     if automated_onboarding_enabled() and db.get(CustomerOnboarding, current_user.id):
         from app.services.customer_onboarding import require_paid
         require_paid(db, current_user)
+    else:
+        require_paid_account(current_user)
     try:
         log.info(f"Client {current_user.id} searching numbers for area code: {area_code}")
         
@@ -666,6 +681,7 @@ async def provision_rootcall(
         from app.routers.payments import public_url
         public_url()
         return JSONResponse(status_code=202, content=enqueue_activation(db, current_user))
+    require_paid_account(current_user)
     provision_step = "checking your account"
     order_accepted = False
     phone_number = request.phone_number

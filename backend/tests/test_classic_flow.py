@@ -127,6 +127,7 @@ class ClassicFlowTest(unittest.TestCase):
         self.db.add(ActivationJob(user_id=user_id, status="retry", attempts=1,
                                   available_at=__import__("datetime").datetime.utcnow(),
                                   updated_at=__import__("datetime").datetime.utcnow()))
+        self.db.get(User, user_id).stripe_customer_id = "cus_test"
         self.db.commit()
         self.telnyx.search_available_numbers.return_value = [{"phone_number": "+12025550100", "locality": "Washington"}]
         found = self.client.get("/api/rootcall/available-numbers?area_code=202", headers=headers)
@@ -137,6 +138,23 @@ class ClassicFlowTest(unittest.TestCase):
         self.telnyx.order_number.assert_called_once_with("+12025550100")
         owned = self.db.query(PhoneNumber).filter(PhoneNumber.user_id == user_id).all()
         self.assertEqual([item.phone_number for item in owned], ["+12025550100"])
+
+    def test_unpaid_accounts_cannot_search_or_buy_numbers(self):
+        _, headers = self.signup()
+        found = self.client.get("/api/rootcall/available-numbers?area_code=202", headers=headers)
+        self.assertEqual(found.status_code, 402, found.text)
+        bought = self.client.post("/api/rootcall/provision", headers=headers,
+                                  json={"phone_number": "+12025550100", "area_code": "202"})
+        self.assertEqual(bought.status_code, 402, bought.text)
+        self.telnyx.search_available_numbers.assert_not_called()
+        self.telnyx.order_number.assert_not_called()
+
+    def test_exempt_emails_can_buy_without_paying(self):
+        _, headers = self.signup()
+        self.telnyx.search_available_numbers.return_value = [{"phone_number": "+12025550100", "locality": "Washington"}]
+        with patch.dict(os.environ, {"BILLING_EXEMPT_EMAILS": "Other@example.com, OWNER@example.com"}):
+            found = self.client.get("/api/rootcall/available-numbers?area_code=202", headers=headers)
+        self.assertEqual(found.status_code, 200, found.text)
 
     def test_paid_customers_without_a_number_start_guided_setup_and_others_do_not(self):
         data, _ = self.signup()

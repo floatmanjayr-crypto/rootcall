@@ -33,6 +33,11 @@ def new_onboarding(user_id: int) -> CustomerOnboarding:
 
 
 def next_url(db: Session, user_id: int) -> str:
+    from app.services.legal_documents import has_accepted_needed
+
+    owner = db.get(User, user_id)
+    if owner is not None and not has_accepted_needed(db, owner):
+        return "/static/agreements.html"
     if not automated_onboarding_enabled():
         # Paid customers without a Shield number go through guided setup first.
         user = db.get(User, user_id)

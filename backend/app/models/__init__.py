@@ -19,3 +19,7 @@ __all__ = [
 from app.models.agent_template import AgentTemplate
 
 __all__.append("AgentTemplate")
+
+from app.models.legal_acceptance import LegalAcceptance
+
+__all__.append("LegalAcceptance")

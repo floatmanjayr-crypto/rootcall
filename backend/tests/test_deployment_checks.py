@@ -26,7 +26,17 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 
 class DeploymentChecksTest(unittest.TestCase):
+    def _stop_agreements(self):
+        try:
+            self.agreements.stop()
+        except RuntimeError:
+            pass
+
+
     def setUp(self):
+        self.agreements = patch("app.services.legal_documents.accepted_keys", return_value=set(__import__("app.services.legal_documents", fromlist=["x"]).REQUIRED_KEYS))
+        self.agreements.start()
+        self.addCleanup(self._stop_agreements)
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         self.addCleanup(self.engine.dispose)
         User.__table__.create(self.engine)

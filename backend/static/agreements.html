@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0c3b2e">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <title>Review and accept your agreements · RootCaller</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--pine:#0c3b2e;--pine-600:#11493a;--signal:#1f8a5b;--paper:#f2f5f1;--line:#dde5df;--ink:#14201a;--muted:#56655d}
+    *{box-sizing:border-box}
+    [hidden]{display:none!important}
+    html{font-size:106.25%}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.55}
+    a{color:var(--signal)}
+    header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.5rem;background:#fff;border-bottom:1px solid var(--line)}
+    header .brand{font-weight:800;color:var(--pine);font-size:1.2rem;text-decoration:none}
+    main{max-width:720px;margin:0 auto;padding:2rem 1.5rem 4rem}
+    h1{margin:0 0 .5rem;font-size:clamp(1.6rem,4vw,2.1rem);line-height:1.15;color:var(--pine);letter-spacing:-.015em}
+    h1:focus{outline:none}
+    .lead{margin:0 0 1.5rem;color:var(--muted);max-width:58ch}
+    .panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:1.5rem}
+    fieldset{border:0;margin:0;padding:0}
+    legend{padding:0;font-weight:800;color:var(--pine);margin-bottom:.5rem}
+    .agreement{display:flex;gap:.9rem;align-items:flex-start;padding:1rem 0;border-top:1px solid var(--line)}
+    .agreement:first-of-type{border-top:0}
+    .agreement input{width:1.45rem;height:1.45rem;margin:.15rem 0 0;flex:none;accent-color:var(--signal)}
+    .agreement label{font-weight:700;cursor:pointer;display:block}
+    .agreement p{margin:.15rem 0 .3rem;color:var(--muted);font-size:.95rem}
+    .agreement button.read{background:none;border:0;padding:.2rem 0;font:inherit;color:var(--signal);font-weight:700;text-decoration:underline;cursor:pointer}
+    .optional{margin-top:1rem;padding-top:1rem;border-top:2px solid var(--line)}
+    .optional label{font-weight:600}
+    .tally{margin:1.25rem 0 0;font-weight:700;color:var(--pine)}
+    .tally.done{color:#0c5a3d}
+    .actions{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;margin-top:1rem}
+    .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:.7rem 1.5rem;border-radius:10px;border:1.5px solid var(--pine);background:var(--pine);color:#fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+    .btn:hover{background:var(--pine-600)}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .btn.secondary{background:#fff;color:var(--pine)}
+    .btn:focus-visible,button.read:focus-visible,.agreement input:focus-visible{outline:3px solid var(--signal);outline-offset:2px}
+    .msg{margin:1rem 0 0;padding:.8rem 1rem;border-radius:10px;font-weight:600;background:#fdecea;color:#8f2a20;border:1px solid #efc2bc}
+    dialog{width:min(720px,94vw);max-height:88vh;padding:0;border:1px solid var(--line);border-radius:14px}
+    dialog::backdrop{background:rgba(12,59,46,.55)}
+    .dlg-head{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem 1.25rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff}
+    .dlg-head h2{margin:0;font-size:1.1rem;color:var(--pine)}
+    .dlg-body{padding:0 1.25rem 1.25rem;overflow:auto;max-height:calc(88vh - 70px)}
+    .dlg-body h3{margin:1.4rem 0 .3rem;color:var(--pine);font-size:1.05rem}
+    .dlg-body p,.dlg-body ul{max-width:64ch}
+    .small{color:var(--muted);font-size:.9rem;margin-top:1.25rem}
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">RootCaller</a>
+    <button type="button" class="btn secondary" id="signout">Sign out</button>
+  </header>
+  <main>
+    <h1 id="heading" tabindex="-1">Review your agreements</h1>
+    <p class="lead" id="lead">Please read and accept each agreement to continue.</p>
+    <form class="panel" id="form" novalidate>
+      <fieldset>
+        <legend>Required agreements</legend>
+        <div id="list"></div>
+      </fieldset>
+      <div class="optional" id="optional" hidden>
+        <div class="agreement" style="border:0;padding:0">
+          <input type="checkbox" id="marketing">
+          <div>
+            <label for="marketing">Optional marketing communications</label>
+            <p>I agree to receive product updates, promotional emails, and special offers from RootCaller. This is optional and does not affect your account.</p>
+          </div>
+        </div>
+      </div>
+      <p class="tally" id="tally" role="status" aria-live="polite"></p>
+      <div class="msg" id="error" role="alert" hidden></div>
+      <div class="actions">
+        <button type="submit" class="btn" id="continue" disabled>Continue</button>
+        <button type="button" class="btn secondary" id="all">Select all</button>
+      </div>
+      <p class="small">Your acceptance is saved to your account with the date, time and the exact version of each document.</p>
+    </form>
+  </main>
+
+  <dialog id="reader" aria-labelledby="reader-title">
+    <div class="dlg-head">
+      <h2 id="reader-title"></h2>
+      <button type="button" class="btn secondary" id="reader-close">Close</button>
+    </div>
+    <div class="dlg-body" id="reader-body"></div>
+  </dialog>
+
+  <script src="/static/legal.js"></script>
+  <script>
+    const API = window.location.origin;
+    const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+    const params = new URLSearchParams(location.search);
+    const plan = params.get('plan');
+    const S = { docs: [], stage: 'checkout' };
+
+    const $ = (id) => document.getElementById(id);
+    if (!token) location.replace('/static/login.html');
+
+    async function api(path, options) {
+      const response = await fetch(API + path, Object.assign({}, options, {
+        headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, (options || {}).headers || {}),
+      }));
+      if (response.status === 401) { location.replace('/static/login.html'); throw new Error('Session expired'); }
+      return response;
+    }
+    async function detail(response, fallback) {
+      try { const body = await response.json(); return (typeof body.detail === 'string' && body.detail) || fallback; }
+      catch (error) { return fallback; }
+    }
+    function showError(text) { const box = $('error'); box.textContent = text; box.hidden = !text; }
+
+    function boxes() { return Array.from(document.querySelectorAll('#list input[type=checkbox]')); }
+    function update() {
+      const total = boxes().length;
+      const checked = boxes().filter((box) => box.checked).length;
+      const tally = $('tally');
+      tally.textContent = checked + ' of ' + total + ' required agreements accepted';
+      tally.classList.toggle('done', checked === total && total > 0);
+      $('continue').disabled = checked !== total || total === 0;
+    }
+
+    async function openDocument(doc, opener) {
+      $('reader-title').textContent = doc.title;
+      const body = $('reader-body');
+      body.textContent = 'Loading…';
+      $('reader').showModal();
+      try {
+        const full = await window.RootCallerLegal.load(doc.key);
+        window.RootCallerLegal.render(body, full.text);
+        const meta = document.createElement('p');
+        meta.className = 'small';
+        meta.textContent = 'Version ' + full.version;
+        body.appendChild(meta);
+        body.scrollTop = 0;
+      } catch (error) {
+        body.textContent = 'We could not load this document. Please close this window and try again.';
+      }
+      $('reader').addEventListener('close', function () { opener.focus(); }, { once: true });
+    }
+
+    function draw() {
+      const list = $('list');
+      list.textContent = '';
+      S.docs.forEach(function (doc) {
+        const row = document.createElement('div');
+        row.className = 'agreement';
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.id = 'agree-' + doc.key;
+        box.dataset.key = doc.key;
+        box.checked = !!doc.accepted;
+        box.addEventListener('change', update);
+        const text = document.createElement('div');
+        const label = document.createElement('label');
+        label.htmlFor = box.id;
+        label.textContent = doc.title;
+        const summary = document.createElement('p');
+        summary.textContent = doc.summary || '';
+        const read = document.createElement('button');
+        read.type = 'button';
+        read.className = 'read';
+        read.textContent = 'Read full document';
+        read.setAttribute('aria-label', 'Read full document: ' + doc.title);
+        read.addEventListener('click', function () { openDocument(doc, read); });
+        text.append(label, summary, read);
+        row.append(box, text);
+        list.appendChild(row);
+      });
+      update();
+    }
+
+    async function load() {
+      const response = await api('/api/legal/status');
+      if (!response.ok) { showError(await detail(response, 'We could not load your agreements. Please reload the page.')); return; }
+      const status = await response.json();
+      S.stage = status.stage;
+      S.docs = status.documents;
+      if (status.all_accepted) { await finish(null); return; }
+      if (status.stage === 'setup') {
+        $('heading').textContent = 'One more step before you choose your number';
+        $('lead').textContent = 'Your payment is confirmed. These agreements cover your phone line, call recording and AI answering. Please read and accept each one to continue.';
+      } else {
+        $('heading').textContent = 'Review your agreements';
+        $('lead').textContent = 'Before you pay, please read and accept each agreement. They cover your account, your privacy and your subscription charges.';
+        $('optional').hidden = false;
+      }
+      draw();
+      $('heading').focus();
+    }
+
+    async function finish(nextFromServer) {
+      // After the account agreements, a new customer goes straight on to secure checkout.
+      if (S.stage === 'checkout' && plan) {
+        const response = await api('/api/payments/create-checkout', { method: 'POST', body: JSON.stringify({ tier: plan }) });
+        let data = {};
+        try { data = await response.json(); } catch (error) { /* keep empty */ }
+        if (response.ok && data.checkout_url) { location.assign(data.checkout_url); return; }
+        showError((typeof data.detail === 'string' && data.detail) || 'Checkout could not start. Please try again.');
+        $('continue').disabled = false;
+        $('continue').textContent = 'Try again';
+        return;
+      }
+      location.assign(nextFromServer || '/static/client-portal.html');
+    }
+
+    $('form').addEventListener('submit', async function (event) {
+      event.preventDefault();
+      showError('');
+      const button = $('continue');
+      button.disabled = true;
+      button.textContent = 'Saving…';
+      try {
+        const response = await api('/api/legal/accept', { method: 'POST', body: JSON.stringify({
+          accepted: boxes().filter((box) => box.checked).map((box) => box.dataset.key),
+          marketing: $('marketing').checked,
+        }) });
+        if (!response.ok) {
+          showError(await detail(response, 'Your agreements could not be saved. Please try again.'));
+          button.disabled = false; button.textContent = 'Continue';
+          return;
+        }
+        const saved = await response.json();
+        button.textContent = 'Continuing…';
+        await finish(S.stage === 'setup' ? '/static/setup.html' : saved.next_url);
+      } catch (error) {
+        if (error.message !== 'Session expired') {
+          showError('We could not reach the server. Please check your connection and try again.');
+          button.disabled = false; button.textContent = 'Continue';
+        }
+      }
+    });
+
+    $('all').addEventListener('click', function () { boxes().forEach((box) => { box.checked = true; }); update(); });
+    $('reader-close').addEventListener('click', function () { $('reader').close(); });
+    $('signout').addEventListener('click', function () {
+      ['token', 'access_token', 'user', 'selected_plan'].forEach((key) => localStorage.removeItem(key));
+      location.href = '/static/login.html';
+    });
+    if (token) load().catch(function (error) { if (error.message !== 'Session expired') showError('We could not load your agreements. Please reload the page.'); });
+  </script>
+</body>
+</html>

@@ -515,7 +515,7 @@
           Create Account &amp; Subscribe
         </button>
         <p class="fine-print">You’ll pay securely with Stripe next.</p>
-        <p class="terms-note">By continuing you agree to our <a href="/static/terms.html">Terms</a> and <a href="/static/privacy.html">Privacy Policy</a>.</p>
+        <p class="terms-note">You will review and accept our <a href="/static/terms.html">Terms</a>, <a href="/static/privacy.html">Privacy Policy</a> and other agreements before you pay.</p>
       </form>
       <p style="text-align:center;margin-top:15px;color:var(--muted);font-size:14px">
         Already have an account?
@@ -645,26 +645,9 @@
         localStorage.setItem('user', JSON.stringify(signupData.user));
         localStorage.setItem('selected_plan', plan);
 
-        showMessage('Account created! Taking you to secure checkout...');
-        
-        const checkoutResponse = await fetch(API + '/api/payments/create-checkout', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json', Authorization: `Bearer ${signupData.access_token}`},
-          body: JSON.stringify({tier: plan, user_id: signupData.user.id})
-        });
-        const checkoutData = await readJson(checkoutResponse);
-        if (checkoutResponse.ok && checkoutData.checkout_url) {
-          redirecting = true;
-          location.assign(checkoutData.checkout_url);
-        } else {
-          showMessage('Your account is saved. ' + errorDetail(checkoutData, checkoutResponse, 'Checkout could not start.') + ' Sign in to try again.', true);
-          const continueLink = document.createElement('a');
-          continueLink.href = '/static/login.html';
-          continueLink.className = 'btn btn-primary';
-          continueLink.style.marginTop = '10px';
-          continueLink.textContent = 'Sign in';
-          document.getElementById('modal-message').append(document.createElement('br'), continueLink);
-        }
+        showMessage('Account created! Next, review and accept your agreements.');
+        redirecting = true;
+        location.assign('/static/agreements.html?plan=' + encodeURIComponent(plan));
 
       } catch (err) {
         showMessage('We could not reach RootCaller. Check your connection and try again.', true);

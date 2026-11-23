@@ -14,7 +14,7 @@ from app.core.deps import require_operator
 from sqlalchemy import inspect, text
 from app.routers import rootcall_portal
 from app.routers import payments, number_management, auth, admin
-from app.routers import live_calls, onboarding, trusted_inbound
+from app.routers import live_calls, onboarding, trusted_inbound, legal
 
 # Import routers
 from app.routers import (
@@ -49,6 +49,15 @@ def apply_pending_schema_upgrades():
     # Runs first so the readiness check and activation runner see the upgraded schema.
     if auto_migrate_enabled() and engine.dialect.name == "postgresql":
         upgrade_schema(engine)
+
+
+@app.on_event("startup")
+def warn_about_unfilled_legal_details():
+    from app.services.legal_documents import unfilled_business_details
+    missing = unfilled_business_details()
+    if missing:
+        logging.getLogger(__name__).warning(
+            "Legal documents still show placeholders. Set on Render: %s", ", ".join(missing))
 
 
 @app.on_event("startup")
@@ -123,6 +132,7 @@ app.include_router(admin.router)
 app.include_router(live_calls.router)
 app.include_router(onboarding.router)
 app.include_router(trusted_inbound.router)
+app.include_router(legal.router)
 
 @app.get("/")
 async def root():
@@ -170,6 +180,11 @@ def reset_password_redirect(request: Request):
 @app.get("/privacy.html", include_in_schema=False)
 def privacy_redirect():
     return RedirectResponse(url="/static/privacy.html")
+
+@app.get("/agreements.html", include_in_schema=False)
+def agreements_redirect():
+    return RedirectResponse(url="/static/agreements.html")
+
 
 @app.get("/terms.html", include_in_schema=False)
 def terms_redirect():

@@ -599,6 +599,11 @@
         const paymentResponse = await api('/api/payments/status');
         const payment = paymentResponse.ok ? await paymentResponse.json() : {};
         await loadAccountState();
+        const legalResponse = await api('/api/legal/status');
+        if (legalResponse.ok) {
+          const legal = await legalResponse.json();
+          if (!legal.all_accepted) { location.replace('/static/agreements.html'); return; }
+        }
         const paid = payment.billing_available || (payment.managed && payment.status === 'active');
         if (!paid && !S.number) {
           blocked('We have not confirmed your payment yet', 'Setup starts once your payment is confirmed. This can take a minute after checkout.', '/static/success.html', 'Check again');

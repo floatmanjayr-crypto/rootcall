@@ -42,7 +42,17 @@ class OnboardingTest(unittest.TestCase):
     def setUpClass(cls):
         cls.password_hash = auth.get_password_hash("test-password")
 
+    def _stop_agreements(self):
+        try:
+            self.agreements.stop()
+        except RuntimeError:
+            pass
+
+
     def setUp(self):
+        self.agreements = patch("app.services.legal_documents.accepted_keys", return_value=set(__import__("app.services.legal_documents", fromlist=["x"]).REQUIRED_KEYS))
+        self.agreements.start()
+        self.addCleanup(self._stop_agreements)
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
         self.stack.enter_context(patch.object(settings, "JWT_SECRET_KEY", "test-only-onboarding-signing-key"))

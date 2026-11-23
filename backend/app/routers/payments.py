@@ -16,6 +16,7 @@ from app.models.onboarding import CustomerOnboarding
 from app.models.phone_number import PhoneNumber
 from app.models.user import User
 from app.services.customer_onboarding import automated_onboarding_enabled, new_onboarding, next_url
+from app.services.legal_documents import require_agreements
 from app.services.payment_verification import billing_summary, refresh_payment, stripe_data, verify_checkout
 
 log = logging.getLogger(__name__)
@@ -75,6 +76,7 @@ def create_checkout_session(
 ):
     if data.user_id is not None and data.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Cannot create checkout for another account.")
+    require_agreements(db, current_user, everything=False)
     if not automated_onboarding_enabled():
         return classic_checkout(data, request, current_user)
     if data.tier != "essential":

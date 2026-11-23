@@ -17,6 +17,7 @@ import re
 import requests
 
 # Database
+from app.services.legal_documents import require_agreements
 from app.database import get_db
 
 # Models
@@ -620,6 +621,7 @@ async def get_available_numbers(
         require_paid(db, current_user)
     else:
         require_paid_account(current_user)
+    require_agreements(db, current_user)
     try:
         log.info(f"Client {current_user.id} searching numbers for area code: {area_code}")
         
@@ -682,6 +684,7 @@ async def provision_rootcall(
         public_url()
         return JSONResponse(status_code=202, content=enqueue_activation(db, current_user))
     require_paid_account(current_user)
+    require_agreements(db, current_user)
     provision_step = "checking your account"
     order_accepted = False
     phone_number = request.phone_number

@@ -28,6 +28,16 @@ services:
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
+      - key: LEGAL_ENTITY_NAME
+        sync: false
+      - key: LEGAL_ADDRESS
+        sync: false
+      - key: LEGAL_EMAIL
+        sync: false
+      - key: PRIVACY_EMAIL
+        sync: false
+      - key: COMPLIANCE_EMAIL
+        sync: false
       - key: SENDGRID_API_KEY
         sync: false
       - key: SENDER_EMAIL

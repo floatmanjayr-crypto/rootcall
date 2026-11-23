@@ -695,7 +695,7 @@ async def provision_rootcall(
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Already have active number"
+                detail="Your plan includes one phone number. Contact support if you need another."
             )
         
         # Get the selected phone number from request

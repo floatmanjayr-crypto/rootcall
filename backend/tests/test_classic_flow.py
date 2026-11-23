@@ -149,6 +149,18 @@ class ClassicFlowTest(unittest.TestCase):
         self.telnyx.search_available_numbers.assert_not_called()
         self.telnyx.order_number.assert_not_called()
 
+    def test_paid_customer_with_a_number_is_told_the_plan_includes_one(self):
+        data, headers = self.signup()
+        user_id = data["user"]["id"]
+        self.db.get(User, user_id).stripe_customer_id = "cus_test"
+        self.db.add(PhoneNumber(user_id=user_id, phone_number="+12025550100", is_active=True))
+        self.db.commit()
+        again = self.client.post("/api/rootcall/provision", headers=headers,
+                                 json={"phone_number": "+12025550101", "area_code": "202"})
+        self.assertEqual(again.status_code, 400, again.text)
+        self.assertIn("includes one phone number", again.json()["detail"])
+        self.telnyx.order_number.assert_not_called()
+
     def test_exempt_emails_can_buy_without_paying(self):
         _, headers = self.signup()
         self.telnyx.search_available_numbers.return_value = [{"phone_number": "+12025550100", "locality": "Washington"}]

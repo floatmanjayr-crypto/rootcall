@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>RootCall | Set up your protection</title>
+  <title>RootCaller | Set up your protection</title>
   <meta name="theme-color" content="#0d3d2f">
   <meta name="robots" content="noindex">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
@@ -18,7 +18,7 @@
 <body>
   <div class="setup-layout">
     <aside class="setup-sidebar" aria-label="Setup progress">
-      <a class="brand" href="/static/index.html"><span class="brand-mark" aria-hidden="true">R</span> ROOTCALL</a>
+      <a class="brand" href="/static/index.html"><span class="brand-mark" aria-hidden="true"><img src="/static/rootcaller-mark.svg" alt="" width="26" height="26"></span> RootCaller</a>
       <div class="sidebar-copy">
         <p>A quieter phone.<br>A little more peace of mind.</p>
         <span class="saved-indicator"><span aria-hidden="true"></span>Your progress saves as you go</span>
@@ -34,7 +34,7 @@
       <p class="sidebar-note">Your progress is saved to your account. You can return and finish setup later.</p>
     </aside>
     <main class="setup-main">
-      <header class="setup-top"><span id="account-email">RootCall setup</span><button class="text-button" id="sign-out" type="button">Sign out</button></header>
+      <header class="setup-top"><span id="account-email">RootCaller setup</span><button class="text-button" id="sign-out" type="button">Sign out</button></header>
       <span id="page-eyebrow" class="eyebrow">Personalize your protection</span>
       <h1 id="page-title" tabindex="-1">Let’s set up your call shield</h1>
       <p id="page-intro" class="intro">Choose where trusted calls should reach you, a voice for your AI assistant, and a new Shield number.</p>
@@ -44,10 +44,10 @@
         <span class="error-mark" aria-hidden="true">!</span>
         <h2 id="load-error-title">We couldn’t load your saved setup</h2>
         <p id="load-error-message">Your account progress is still saved. Try again in a moment.</p>
-        <p class="fine-print">This page won’t repeat your payment or start another number order while loading. If this keeps happening, contact RootCall support and ask us to check your onboarding setup.</p>
+        <p class="fine-print">This page won’t repeat your payment or start another number order while loading. If this keeps happening, contact RootCaller support and ask us to check your onboarding setup.</p>
         <div class="actions">
           <button type="button" class="primary" id="retry-setup-load">Try again</button>
-          <a class="secondary button-link" href="mailto:info@getrootcall.com?subject=RootCall%20onboarding%20help">Contact support</a>
+          <a class="secondary button-link" href="mailto:support@rootcaller.com?subject=RootCaller%20onboarding%20help">Contact support</a>
         </div>
       </section>
       <section id="confirmation" class="panel" hidden aria-labelledby="confirmation-title">
@@ -85,7 +85,7 @@
       </section>
       <section id="number" class="panel" hidden aria-labelledby="number-title">
         <h2 id="number-title">Find your Shield number</h2>
-        <p>Give this number to callers you want RootCall to screen. Numbers are subject to availability until ordered.</p>
+        <p>Give this number to callers you want RootCaller to screen. Numbers are subject to availability until ordered.</p>
         <form id="number-search" class="search-row">
           <label>US area code<input id="area-code" inputmode="numeric" pattern="[2-9][0-9]{2}" maxlength="3" placeholder="813" required></label>
           <button type="submit" class="primary">Search numbers</button>
@@ -116,8 +116,8 @@
       </section>
       <section id="done" class="panel" hidden aria-labelledby="done-title">
         <span class="eyebrow">Your setup is ready</span>
-        <h2 id="done-title">Your RootCall line is set up</h2>
-        <p>The number and assistant are connected. Before relying on the service, run the quick checks below. RootCall has not placed test calls or verified live audio.</p>
+        <h2 id="done-title">Your RootCaller line is set up</h2>
+        <p>The number and assistant are connected. Before relying on the service, run the quick checks below. RootCaller has not placed test calls or verified live audio.</p>
         <div class="shield-number-card">
           <span class="number-label">Your Shield number</span>
           <strong id="active-number" class="active-number"></strong>
@@ -130,7 +130,7 @@
         <div id="service-setup-error" class="notice error" role="alert" hidden></div>
         <button type="button" class="secondary" id="reload-service-setup" hidden>Reload call checks</button>
         <form id="service-setup-form" hidden>
-          <label for="setup-mode">How will callers reach RootCall?</label>
+          <label for="setup-mode">How will callers reach RootCaller?</label>
           <select id="setup-mode">
             <option value="direct">Use my new Shield number directly (recommended)</option>
             <option value="carrier">Forward an existing number through my carrier</option>
@@ -138,10 +138,10 @@
           <p id="direct-guide" class="hint">Share your Shield number with callers you want screened. Your existing number stays private and receives approved calls. No carrier changes are needed.</p>
           <div id="carrier-guide" class="notice error" hidden>
             <strong>Avoid a forwarding loop.</strong>
-            <p>Do not forward the same phone number that RootCall sends approved calls back to. That can repeatedly send calls through screening instead of reaching you.</p>
+            <p>Do not forward the same phone number that RootCaller sends approved calls back to. That can repeatedly send calls through screening instead of reaching you.</p>
             <ol>
               <li>Arrange a separate, unforwarded destination for approved calls. Update your forwarding destination in dashboard Settings first.</li>
-              <li>Ask your carrier for the correct forwarding setup, eligibility, charges, and how to turn it off. RootCall cannot change your carrier settings automatically.</li>
+              <li>Ask your carrier for the correct forwarding setup, eligibility, charges, and how to turn it off. RootCaller cannot change your carrier settings automatically.</li>
               <li>Only after confirming a loop-free destination, forward your existing number to your Shield number. Test from another phone; disable carrier forwarding if calls loop or fail.</li>
             </ol>
             <label class="setup-check"><input id="carrier-confirmed" type="checkbox">I confirmed a separate unforwarded destination and enabled forwarding with my carrier.</label>
@@ -161,7 +161,7 @@
         </form>
         <a class="primary button-link" href="/static/client-portal.html">Open my dashboard &rarr;</a>
       </section>
-      <p class="fine-print">Need help? <a href="mailto:info@getrootcall.com">Contact RootCall support</a>. <a href="/static/privacy.html">Privacy</a> &middot; <a href="/static/terms.html">Terms</a></p>
+      <p class="fine-print">Need help? <a href="mailto:support@rootcaller.com">Contact RootCaller support</a>. <a href="/static/privacy.html">Privacy</a> &middot; <a href="/static/terms.html">Terms</a></p>
     </main>
   </div>
 </body>

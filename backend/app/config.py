@@ -47,9 +47,9 @@ class Settings:
     # Email (SendGrid) — transactional mail such as password resets.
     # Password recovery requires a configured provider and public application URL.
     SENDGRID_API_KEY: str = os.getenv("SENDGRID_API_KEY", "")
-    SENDER_EMAIL: str = os.getenv("SENDER_EMAIL", "no-reply@rootcall.ai")
+    SENDER_EMAIL: str = os.getenv("SENDER_EMAIL", "no-reply@rootcaller.com")
 
-    # Public base URL used to build links in emails (e.g. https://app.rootcall.ai).
+    # Public base URL used to build links in emails (e.g. https://rootcaller.com).
     # Falls back to Render's own public URL so checkout returns never point at a stale domain.
     APP_BASE_URL: str = os.getenv("APP_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL", "")
     STRIPE_WEBHOOK_SECRET: str = os.getenv("STRIPE_WEBHOOK_SECRET", "")

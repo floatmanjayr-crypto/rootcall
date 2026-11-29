@@ -238,7 +238,7 @@ async def sync_agent_identity(
         PhoneNumber.is_active == True
     ).first()
     if not phone:
-        raise HTTPException(status_code=404, detail="No active RootCall phone number")
+        raise HTTPException(status_code=404, detail="No active RootCaller phone number")
 
     config = db.query(RootCallConfig).filter(
         RootCallConfig.phone_number_id == phone.id
@@ -313,7 +313,7 @@ async def update_config(
             if not phone.telnyx_connection_id:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="This RootCall number is missing its Telnyx SIP connection link. Contact support before enabling transfers."
+                    detail="This RootCaller number is missing its Telnyx SIP connection link. Contact support before enabling transfers."
                 )
             try:
                 telnyx = TelnyxService()
@@ -361,7 +361,7 @@ async def update_config(
         elif transfer_number:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="This RootCall number is not connected to a Retell screening agent yet."
+                detail="This RootCaller number is not connected to a Retell screening agent yet."
             )
 
         config.client_cell = transfer_number or ""
@@ -398,7 +398,7 @@ async def update_config(
         if not config.retell_agent_id:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="This RootCall number is not connected to a screening agent yet."
+                detail="This RootCaller number is not connected to a screening agent yet."
             )
         try:
             RetellService().update_voice(config.retell_agent_id, updates.voice_id)
@@ -793,7 +793,7 @@ async def provision_rootcall(
             )
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="This Telnyx number is not assigned to your RootCall SIP connection. Contact support before retrying.",
+                detail="This Telnyx number is not assigned to your RootCaller SIP connection. Contact support before retrying.",
             )
         
         # STEP 3: Assign number to connection

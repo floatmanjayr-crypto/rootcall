@@ -36,7 +36,7 @@ if __name__ == "__main__":
 def test_success_page_confirms_payment_honestly():
     from pathlib import Path
     html = (Path(__file__).resolve().parents[1] / "static" / "success.html").read_text(encoding="utf-8")
-    assert "Welcome to RootCall" in html
+    assert "Welcome to RootCaller" in html
     assert "onboarding.html" not in html
     assert "simulateProvisioning" not in html
     assert "/api/payments/status" in html

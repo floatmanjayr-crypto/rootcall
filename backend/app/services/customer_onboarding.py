@@ -256,7 +256,7 @@ def _provision_customer(db: Session, user: User):
         stage = "saving your protection settings"
         if not existing:
             existing = PhoneNumber(
-                user_id=user.id, phone_number=number, friendly_name="RootCall Shield",
+                user_id=user.id, phone_number=number, friendly_name="RootCaller Shield",
                 country_code="US", telnyx_phone_number_id=owned["id"],
                 telnyx_connection_id=onboarding.connection_id, is_active=True, monthly_cost=1.0,
             )

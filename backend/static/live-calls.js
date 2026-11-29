@@ -52,7 +52,7 @@ function renderTranscript() {
         row.className = 'live-turn';
         row.dataset.role = turn.role;
         const speaker = document.createElement('strong');
-        speaker.textContent = turn.role === 'agent' ? 'RootCall AI' : 'Caller';
+        speaker.textContent = turn.role === 'agent' ? 'RootCaller AI' : 'Caller';
         row.append(speaker, document.createTextNode(turn.content || ''));
         fragment.append(row);
     }
@@ -107,7 +107,7 @@ function selectCall(call) {
     disconnect();
     selected = call;
     element('conversation').hidden = false;
-    element('caller').textContent = `${call.from_number || 'Unknown caller'} to ${call.to_number || 'RootCall'}`;
+    element('caller').textContent = `${call.from_number || 'Unknown caller'} to ${call.to_number || 'RootCaller'}`;
     element('transcript').replaceChildren();
     controls('monitoring');
     status('Live transcript connected');

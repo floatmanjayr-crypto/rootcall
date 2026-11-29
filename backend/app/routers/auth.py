@@ -83,7 +83,7 @@ def _reset_email_html(reset_link: str) -> str:
   <div style="background:#f9f6f3;border:1px solid #e7e2db;border-radius:14px;padding:28px 24px;">
     <h2 style="margin:0 0 12px;font-size:18px;color:#0d3d2f;">Reset your password</h2>
     <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#5b6b64;">
-      We received a request to reset your RootCall password.
+      We received a request to reset your RootCaller password.
       Click the button below to choose a new one. This link expires in {RESET_TOKEN_EXPIRE_MINUTES} minutes.
     </p>
     <div style="text-align:center;margin:24px 0;">
@@ -93,14 +93,14 @@ def _reset_email_html(reset_link: str) -> str:
       If you didn't request this, you can safely ignore this email — your password will stay the same.
     </p>
   </div>
-  <p style="text-align:center;font-size:11px;color:#9aa8a1;margin-top:20px;">© RootCall — Peace-of-Mind Guarantee</p>
+  <p style="text-align:center;font-size:11px;color:#9aa8a1;margin-top:20px;">© RootCaller — Peace-of-Mind Guarantee</p>
 </div>"""
 
 
 def deliver_reset_email(email: str, reset_link: str) -> None:
     try:
         result = EmailService.send_email(
-            email, "Reset your RootCall password", _reset_email_html(reset_link),
+            email, "Reset your RootCaller password", _reset_email_html(reset_link),
         )
     except (EmailHTTPError, URLError, OSError):
         # Provider exception text can contain recipient details or reset-token HTML.

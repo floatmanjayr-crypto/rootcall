@@ -208,7 +208,7 @@ const baseURL = process.env.ROOTCALL_PREVIEW_URL || 'http://127.0.0.1:8765';
             state.status = 'completed';
             state.activation_job.status = 'completed';
             await page.locator('#done').waitFor({ state: 'visible' });
-            assert.equal(await page.locator('#page-title').textContent(), 'Your RootCall line is ready');
+            assert.equal(await page.locator('#page-title').textContent(), 'Your RootCaller line is ready');
             assert.equal(activationAttempts, 1);
             assert.equal(await page.locator('#active-number').textContent(), '+12025550100');
             await page.getByText('Your next steps', { exact: true }).waitFor();

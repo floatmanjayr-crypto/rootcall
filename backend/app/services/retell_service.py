@@ -400,7 +400,7 @@ class RetellService:
             transfer_tool = {
                 "type": "transfer_call",
                 "name": "transfer_call",
-                "description": "Transfer a screened legitimate caller to this RootCall customer's personal phone.",
+                "description": "Transfer a screened legitimate caller to this RootCaller customer's personal phone.",
                 "transfer_destination": {
                     "type": "predefined",
                     "number": transfer_number
@@ -489,7 +489,7 @@ class RetellService:
         return {
             "type": "transfer_call",
             "name": "transfer_call",
-            "description": "Transfer a screened legitimate caller to this RootCall customer's personal phone.",
+            "description": "Transfer a screened legitimate caller to this RootCaller customer's personal phone.",
             "transfer_destination": {"type": "predefined", "number": cls.FORWARDING_VARIABLE},
             "transfer_option": {"type": "cold_transfer", "cold_transfer_mode": "sip_refer"},
         }

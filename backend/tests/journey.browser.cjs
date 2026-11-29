@@ -49,7 +49,7 @@ const base = process.env.ROOTCALL_E2E_URL || 'http://127.0.0.1:8770';
 
             await page.locator('#activate').click();
             await page.locator('#done').waitFor({ state: 'visible', timeout: 60000 });
-            assert.equal(await page.locator('#page-title').textContent(), 'Your RootCall line is ready');
+            assert.equal(await page.locator('#page-title').textContent(), 'Your RootCaller line is ready');
             assert.match(await page.locator('#done').innerText(), /\+1202555\d{4}/);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
             assert.deepEqual(errors, []);

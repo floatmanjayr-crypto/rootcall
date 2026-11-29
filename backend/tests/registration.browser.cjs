@@ -104,7 +104,7 @@ async function quiet(page) {
                     for (let i = 0; i < 12; i++) await page.clock.runFor(2100);
                     await page.locator('#delayed').waitFor({ state: 'visible' });
                     assert.equal(await page.locator('#success-details').isVisible(), false, 'never claims success without payment');
-                    assert.match(await page.locator('#delayed').innerText(), /info@getrootcall\.com/);
+                    assert.match(await page.locator('#delayed').innerText(), /support@rootcaller\.com/);
                     assert.equal(await page.getByRole('button', { name: 'Check again' }).count(), 1);
                 } else if (scenario === 'instant') {
                     await page.locator('#success-details').waitFor({ state: 'visible' });
@@ -115,7 +115,7 @@ async function quiet(page) {
                 } else {
                     if (scenario === 'late') await page.clock.runFor(2100);
                     await page.locator('#success-details').waitFor({ state: 'visible' });
-                    assert.match(await page.locator('body').innerText(), /Welcome to RootCall/);
+                    assert.match(await page.locator('body').innerText(), /Welcome to RootCaller/);
                     assert.equal(await page.locator('#success-details li').count(), 3);
                 }
                 assert.equal(verifyCalls.length, 0, 'does not use the wizard verify endpoint');

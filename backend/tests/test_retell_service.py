@@ -159,7 +159,7 @@ class RetellPublishingTest(unittest.TestCase):
                 {"type": "end_call", "name": "end_call", "description": "End calls that are identified as spam, scams, or unsafe."},
                 {
                     "type": "transfer_call", "name": "transfer_call",
-                    "description": "Transfer a screened legitimate caller to this RootCall customer's personal phone.",
+                    "description": "Transfer a screened legitimate caller to this RootCaller customer's personal phone.",
                     "transfer_destination": {"type": "predefined", "number": "+12025550102"},
                     "transfer_option": {"type": "cold_transfer", "cold_transfer_mode": "sip_invite"},
                 },

@@ -11,7 +11,7 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 log = logging.getLogger(__name__)
 
 REQUIRED_TABLES = ("users", "customer_onboarding", "activation_jobs")
-UNAVAILABLE_MESSAGE = "RootCall is temporarily unavailable. Please try again shortly or contact support."
+UNAVAILABLE_MESSAGE = "RootCaller is temporarily unavailable. Please try again shortly or contact support."
 
 
 def missing_tables(engine, required=REQUIRED_TABLES):

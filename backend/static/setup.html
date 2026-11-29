@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0c3b2e">
   <meta name="robots" content="noindex">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <title>Set up your RootCall line</title>
+  <title>Set up your RootCaller line</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -82,7 +82,7 @@
 <body>
   <a class="skip" href="#step-title">Skip to setup</a>
   <header class="bar">
-    <img src="/static/rootcall-logo.png" alt="RootCall" onerror="this.replaceWith(Object.assign(document.createElement('strong'),{textContent:'RootCall'}))">
+    <img src="/static/rootcaller-logo.png" alt="RootCaller" onerror="this.replaceWith(Object.assign(document.createElement('strong'),{textContent:'RootCaller'}))">
     <button type="button" class="linkish" id="skip-setup">Skip to dashboard</button>
   </header>
 
@@ -235,7 +235,7 @@
         h('h2', {}, g.title),
         h('ul', {}, g.points.map(p => h('li', {}, p))),
         ...g.faq.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a))),
-        h('div', { class: 'help' }, 'Still stuck? Email ', h('a', { href: 'mailto:info@getrootcall.com' }, 'info@getrootcall.com'), ' and include the email you signed up with.'),
+        h('div', { class: 'help' }, 'Still stuck? Email ', h('a', { href: 'mailto:support@rootcaller.com' }, 'support@rootcaller.com'), ' and include the email you signed up with.'),
       );
     }
 
@@ -613,7 +613,7 @@
         S.current = step;
         render(false);
       } catch (error) {
-        if (error.message !== 'Session expired') blocked('Setup could not load', 'Please reload the page. If it keeps happening, email info@getrootcall.com.', '/static/setup.html', 'Reload');
+        if (error.message !== 'Session expired') blocked('Setup could not load', 'Please reload the page. If it keeps happening, email support@rootcaller.com.', '/static/setup.html', 'Reload');
       }
     }
     init();

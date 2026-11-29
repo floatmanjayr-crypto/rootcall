@@ -196,7 +196,7 @@ class ClassicFlowTest(unittest.TestCase):
             self.assertEqual(client.get("/success.html", follow_redirects=False).headers["location"], "/static/onboarding.html")
         page = client.get("/static/success.html")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Welcome to RootCall", page.text)
+        self.assertIn("Welcome to RootCaller", page.text)
         self.assertNotIn("onboarding.html", page.text)
 
     def test_checkout_webhook_remembers_the_stripe_customer_for_billing(self):

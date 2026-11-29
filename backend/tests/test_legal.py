@@ -170,6 +170,15 @@ class LegalAgreementsTest(unittest.TestCase):
             self.assertNotRegex(text, r"RootCall(?!er)", key)
             self.assertNotIn("{{", text, key)
             self.assertIn("Effective Date:", text)
+        with patch.dict(os.environ, {"LEGAL_ADDRESS": ""}):
+            text = legal.document_text("terms")
+            self.assertNotIn("Insert Business Address", text)
+            self.assertNotIn("{{", text)
+            self.assertNotIn("LEGAL_ADDRESS", legal.unfilled_business_details())
+            contact = text[text.index("### 15. Contact"):]
+            self.assertEqual(len([line for line in contact.splitlines() if line.strip()]), 5)
+        with patch.dict(os.environ, {"LEGAL_ADDRESS": "1 Main St, Miami, FL 33101"}):
+            self.assertIn("1 Main St, Miami, FL 33101", legal.document_text("privacy"))
         with patch.dict(os.environ, {"LEGAL_ENTITY_NAME": "Example Holdings LLC",
                                      "LEGAL_EMAIL": "legal@example.com"}):
             text = legal.document_text("terms")

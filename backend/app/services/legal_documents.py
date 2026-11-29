@@ -6,6 +6,7 @@ in a way customers must re-accept; everyone is then asked again at their next si
 import hashlib
 import logging
 import os
+import re
 from datetime import date, datetime
 from pathlib import Path
 
@@ -62,8 +63,13 @@ def effective_date() -> str:
     return f"{parsed:%B} {parsed.day}, {parsed.year}"
 
 
+# The postal address is optional: when it is not set, the line is left out instead of showing a placeholder.
+OPTIONAL_DETAILS = {"LEGAL_ADDRESS"}
+
+
 def unfilled_business_details() -> list:
-    return [env for env, _ in PLACEHOLDERS.values() if not os.getenv(env, "").strip()]
+    return [env for env, _ in PLACEHOLDERS.values()
+            if env not in OPTIONAL_DETAILS and not os.getenv(env, "").strip()]
 
 
 def document_text(key: str) -> str:
@@ -73,7 +79,10 @@ def document_text(key: str) -> str:
     text = (LEGAL_DIR / doc["file"]).read_text(encoding="utf-8")
     text = text.replace("{{EFFECTIVE_DATE}}", effective_date())
     for token, (env, fallback) in PLACEHOLDERS.items():
-        text = text.replace("{{%s}}" % token, os.getenv(env, "").strip() or fallback)
+        value = os.getenv(env, "").strip()
+        if not value and env in OPTIONAL_DETAILS:
+            text = re.sub(r"^\{\{%s\}\}[ \t]*\n" % token, "", text, flags=re.MULTILINE)
+        text = text.replace("{{%s}}" % token, value or fallback)
     return text
 
 

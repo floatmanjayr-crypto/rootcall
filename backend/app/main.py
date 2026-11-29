@@ -1,4 +1,5 @@
 """VoIP Platform Main Application"""
+import logging
 from fastapi import FastAPI, Request, Depends
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles

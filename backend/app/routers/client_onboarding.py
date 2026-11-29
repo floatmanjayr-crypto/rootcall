@@ -235,11 +235,13 @@ def edit_agent_prompt(req: EditAgentPromptRequest):
     try:
         retell = RetellService()
 
-        # Find the agent in Retell to get llm_id
-        agents = retell.list_agents()
-        agent = next((a for a in agents if a.get("agent_id") == req.agent_id), None)
-        if not agent:
-            raise HTTPException(status_code=404, detail="agent_id not found")
+        # Read the agent from Retell to get its llm_id (list results no longer include response_engine)
+        try:
+            agent = retell.get_agent(req.agent_id)
+        except RuntimeError as exc:
+            missing = "not found" in str(exc).lower()
+            raise HTTPException(status_code=404 if missing else 502,
+                                detail="agent_id not found" if missing else "Retell could not load that agent")
 
         resp_engine = agent.get("response_engine") or {}
         llm_id = resp_engine.get("llm_id")

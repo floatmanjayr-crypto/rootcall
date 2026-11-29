@@ -1,4 +1,5 @@
 """Retell.ai Integration Service - Automated Setup (Agent + Inbound/Outbound)"""
+from urllib.parse import urlencode
 import logging
 import os
 import re
@@ -239,11 +240,31 @@ class RetellService:
             expected=(200, 201, 204),
         )
 
-    def list_agents(self) -> List[Dict[str, Any]]:
-        data = self._get("/list-agents", expected=200)
-        if isinstance(data, list):
-            return data
-        return data.get("agents", [])
+    def list_agents(self, channel: str = "voice", max_pages: int = 50) -> List[Dict[str, Any]]:
+        """Agent summaries (agent_id, agent_name, channel, ...) from Retell's paginated POST /v2/list-agents.
+
+        The list holds summaries only. Use get_agent() for response_engine and other settings.
+        """
+        agents: List[Dict[str, Any]] = []
+        pagination_key: Optional[str] = None
+        for _ in range(max_pages):
+            query = {"limit": 1000}
+            if pagination_key:
+                query["pagination_key"] = pagination_key
+            data = self._post(
+                f"/v2/list-agents?{urlencode(query)}",
+                {"filter_criteria": {"channel": {"op": "eq", "value": channel}}},
+                expected=200,
+            )
+            agents.extend(data.get("items") or [])
+            pagination_key = data.get("pagination_key")
+            if not data.get("has_more") or not pagination_key:
+                return agents
+        log.warning("Retell agent list stopped after %s pages", max_pages)
+        return agents
+
+    def get_agent(self, agent_id: str) -> Dict[str, Any]:
+        return self._get(f"/get-agent/{agent_id}", expected=200)
 
     def update_agent(
         self,

@@ -83,17 +83,6 @@ class RetellPlatformService:
             import traceback
             traceback.print_exc()
             return None
-    
-    def list_agents(self) -> list:
-        """List all agents"""
-        try:
-            from retell import Retell
-            client = Retell(api_key=self.api_key)
-            agents = client.agent.list()
-            return [{"agent_id": a.agent_id, "agent_name": a.agent_name} for a in agents]
-        except Exception as e:
-            log.error(f"Failed: {e}")
-            return []
 
 # Global instance
 retell_platform = RetellPlatformService()

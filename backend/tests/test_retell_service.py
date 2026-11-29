@@ -320,5 +320,43 @@ class RetellPublishingTest(unittest.TestCase):
                 self.assertEqual(self.service.list_voices(), voices)
 
 
+class RetellAgentListTest(unittest.TestCase):
+    def setUp(self):
+        self.module = load_service()
+        self.service = self.module.RetellService(api_key="unused-test-key")
+
+    def test_list_uses_the_v2_post_endpoint_filters_to_voice_and_follows_pages(self):
+        pages = [
+            {"items": [{"agent_id": "a1"}, {"agent_id": "a2"}], "has_more": True, "pagination_key": "next-1"},
+            {"items": [{"agent_id": "a3"}], "has_more": False},
+        ]
+        with patch.object(self.service, "_post", side_effect=pages) as post:
+            agents = self.service.list_agents()
+        self.assertEqual([a["agent_id"] for a in agents], ["a1", "a2", "a3"])
+        first, second = post.call_args_list
+        self.assertEqual(first.args[0], "/v2/list-agents?limit=1000")
+        self.assertEqual(first.args[1], {"filter_criteria": {"channel": {"op": "eq", "value": "voice"}}})
+        self.assertEqual(second.args[0], "/v2/list-agents?limit=1000&pagination_key=next-1")
+        self.assertEqual(first.kwargs, {"expected": 200})
+
+    def test_list_stops_when_retell_claims_more_but_gives_no_key(self):
+        with patch.object(self.service, "_post", return_value={"items": [{"agent_id": "a1"}], "has_more": True}) as post:
+            self.assertEqual(self.service.list_agents(), [{"agent_id": "a1"}])
+        post.assert_called_once()
+
+    def test_list_handles_an_empty_workspace_and_a_page_cap(self):
+        with patch.object(self.service, "_post", return_value={"items": [], "has_more": False}):
+            self.assertEqual(self.service.list_agents(), [])
+        endless = {"items": [{"agent_id": "x"}], "has_more": True, "pagination_key": "k"}
+        with patch.object(self.service, "_post", return_value=endless) as post:
+            self.assertEqual(len(self.service.list_agents(max_pages=3)), 3)
+        self.assertEqual(post.call_count, 3)
+
+    def test_chat_agents_can_still_be_listed(self):
+        with patch.object(self.service, "_post", return_value={"items": [], "has_more": False}) as post:
+            self.service.list_agents(channel="chat")
+        self.assertEqual(post.call_args.args[1]["filter_criteria"]["channel"]["value"], "chat")
+
+
 if __name__ == "__main__":
     unittest.main()

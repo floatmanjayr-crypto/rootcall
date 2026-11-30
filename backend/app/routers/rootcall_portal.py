@@ -2,6 +2,7 @@
 """
 RootCall Client Portal API Routes - SECURE VERSION WITH TELNYX + RETELL
 """
+from app.services import rate_limit
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
@@ -616,6 +617,8 @@ async def get_available_numbers(
     Search for available phone numbers from Telnyx
     Query params: area_code (optional, e.g., "813")
     """
+    # Each search is a paid lookup at the carrier, so one account gets a fair share.
+    rate_limit.enforce("number-search", f"user:{current_user.id}", 30, 600)
     if automated_onboarding_enabled() and db.get(CustomerOnboarding, current_user.id):
         from app.services.customer_onboarding import require_paid
         require_paid(db, current_user)
@@ -678,6 +681,8 @@ async def provision_rootcall(
     - Import to Retell
     - Configure for scam screening
     """
+    # Provisioning buys a real phone number, so keep repeated attempts in check.
+    rate_limit.enforce("provision", f"user:{current_user.id}", 5, 3600)
     if automated_onboarding_enabled() and db.get(CustomerOnboarding, current_user.id):
         from app.services.activation_jobs import enqueue_activation
         from app.routers.payments import public_url

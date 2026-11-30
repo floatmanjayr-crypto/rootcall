@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from app.database import get_db
@@ -17,6 +17,7 @@ from app.core.deps import get_current_active_user
 from app.core.security import create_access_token, get_password_hash, verify_password, signing_key, token_user_id
 from app.services.customer_onboarding import automated_onboarding_enabled, new_onboarding, next_url
 from app.services.email_service import EmailService, email_configured
+from app.services import rate_limit
 router = APIRouter(tags=["Auth"])
 
 logger = logging.getLogger(__name__)
@@ -112,13 +113,17 @@ def deliver_reset_email(email: str, reset_link: str) -> None:
 
 @router.post("/api/auth/forgot-password", status_code=202)
 async def forgot_password(
-    data: ForgotPasswordRequest, background_tasks: BackgroundTasks,
+    data: ForgotPasswordRequest, background_tasks: BackgroundTasks, request: Request,
     db: Session = Depends(get_db),
 ):
     """Acknowledge the request, not email delivery, without revealing account existence."""
     generic_response = {
         "message": "Your request was received. If an account exists for that email, check your inbox for a password reset link."
     }
+    # Limits apply to the address typed in, whether or not an account exists, so the
+    # response never reveals which emails are registered and no inbox can be flooded.
+    rate_limit.enforce("forgot-ip", rate_limit.client_ip(request), 5, 3600)
+    rate_limit.enforce("forgot-email", data.email.strip().lower(), 3, 3600)
     signing_key()
     base_url = settings.APP_BASE_URL.rstrip("/")
     parsed = urlparse(base_url)
@@ -142,7 +147,8 @@ async def forgot_password(
 
 
 @router.post("/api/auth/reset-password")
-async def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
+async def reset_password(data: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)):
+    rate_limit.enforce("reset-ip", rate_limit.client_ip(request), 10, 3600)
     invalid = HTTPException(
         status_code=400,
         detail="This reset link is invalid or has expired. Please request a new one.",
@@ -175,7 +181,8 @@ async def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_d
     return {"message": "Password updated successfully. You can now sign in."}
 
 @router.post("/api/auth/signup")
-async def signup(data: UserSignup, db: Session = Depends(get_db)):
+async def signup(data: UserSignup, request: Request, db: Session = Depends(get_db)):
+    rate_limit.enforce("signup-ip", rate_limit.client_ip(request), 5, 3600)
     signing_key()
     existing = db.query(User).filter(User.email == data.email).first()
     if existing:
@@ -204,10 +211,18 @@ async def signup(data: UserSignup, db: Session = Depends(get_db)):
     }
 
 @router.post("/api/auth/login")
-async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    ip = rate_limit.client_ip(request)
+    rate_limit.enforce("login-ip", ip, 30, 300)
+    # Failed attempts are counted per caller and account, so someone guessing at an account
+    # cannot lock the real owner out from a different address.
+    attempt = f"{ip}|{form_data.username.strip().lower()}"
+    rate_limit.enforce("login-fail", attempt, 5, 900, count=False)
     user = db.query(User).filter(User.email == form_data.username).first()
     if not user or not user.is_active or not verify_password(form_data.password, user.hashed_password):
+        rate_limit.record_failure("login-fail", attempt, 900)
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    rate_limit.clear("login-fail", attempt)
     
     token = create_token(user.id)
     return {

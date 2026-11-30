@@ -95,6 +95,7 @@ class PasswordResetTest(unittest.TestCase):
         for base in ("", "http://rootcall.example", "https://user:pass@rootcall.example",
                      "https://rootcall.example/path", "https://rootcall.example?bad=1"):
             with self.subTest(base=base), patch.object(auth.settings, "APP_BASE_URL", base):
+                auth.rate_limit.limiter.reset()  # this test is about the origin check, not the request limit
                 response = self.client.post("/api/auth/forgot-password", json={"email": "owner@example.com"})
                 self.assertEqual(response.status_code, 503)
         self.email.assert_not_called()

@@ -257,7 +257,7 @@
       const pending = (() => { try { return localStorage.getItem(pendingKey()); } catch (e) { return null; } })();
       const results = h('div', { id: 'results' });
       const status = h('div', { id: 'status' });
-      const code = h('input', { id: 'area', inputmode: 'numeric', maxlength: '3', placeholder: '407', autocomplete: 'off', 'aria-describedby': 'area-hint' });
+      const code = h('input', { id: 'area', inputmode: 'numeric', maxlength: '5', placeholder: '32801', autocomplete: 'postal-code', 'aria-describedby': 'area-hint' });
       const find = h('button', { class: 'btn fixed', type: 'button', onclick: () => search() }, 'Find numbers');
       panel.append(
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Pick your Shield number'),
@@ -270,9 +270,9 @@
         );
       }
       panel.append(
-        h('label', { for: 'area' }, 'Area code'),
+        h('label', { for: 'area' }, 'ZIP code or area code'),
         h('div', { class: 'row' }, code, find),
-        h('p', { class: 'hint', id: 'area-hint' }, 'Enter the 3-digit area code you would like, such as one near family.'),
+        h('p', { class: 'hint', id: 'area-hint' }, 'Enter your 5-digit ZIP code and we will show the closest numbers. Or enter a 3-digit area code you prefer.'),
         status, results,
       );
       code.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
@@ -281,16 +281,20 @@
         const area = code.value.replace(/\D/g, '');
         status.textContent = '';
         results.textContent = '';
-        if (area.length !== 3) { status.append(note('error', 'Enter a 3-digit area code, like 407.')); code.focus(); return; }
+        if (area.length !== 3 && area.length !== 5) { status.append(note('error', 'Enter a 5-digit ZIP code, like 32801, or a 3-digit area code, like 407.')); code.focus(); return; }
+        const byZip = area.length === 5;
         find.disabled = true;
         status.append(working('Looking for numbers...'));
         try {
-          const response = await api(`/api/rootcall/available-numbers?area_code=${area}`);
+          const response = await api(byZip ? `/api/rootcall/available-numbers?zip=${area}` : `/api/rootcall/available-numbers?area_code=${area}`);
           status.textContent = '';
           if (!response.ok) throw new Error(await detail(response, 'Could not search numbers. Please try again.'));
           const data = await response.json();
           S.numbers = (data.numbers || []).slice(0, 12);
-          if (!S.numbers.length) { status.append(note('warn', 'No numbers are available in that area code. Try a nearby one.')); return; }
+          S.search = { zip: byZip, match: data.match, location: data.location || null };
+          if (!S.numbers.length) { status.append(note('warn', byZip ? 'No numbers are available near that ZIP code right now. Try again later or enter an area code.' : 'No numbers are available in that area code. Try your ZIP code instead.')); return; }
+          if (byZip && data.match === 'state' && data.location) status.append(note('warn', `No numbers are free in your own area code right now, so these are the closest in ${data.location.state}.`));
+          else if (!byZip && data.match === 'nearby') status.append(note('warn', 'No numbers are free in that area code right now, so these are the closest available.'));
           showPicks();
         } catch (error) {
           status.textContent = '';
@@ -303,7 +307,7 @@
         const group = h('fieldset', { class: 'picks' }, h('legend', { class: 'hint' }, 'Choose one number'));
         S.numbers.forEach((n, i) => {
           const value = n.phone_number || n;
-          const place = [n.locality, n.region].filter(Boolean).join(', ');
+          const place = [[n.locality, n.region].filter(Boolean).join(', '), Number.isFinite(n.distance_miles) && n.distance_miles > 0 ? `about ${n.distance_miles} miles away` : ''].filter(Boolean).join(' · ');
           group.append(h('label', { class: 'pick' },
             h('input', { type: 'radio', name: 'number', value }),
             h('span', {}, h('strong', {}, formatPhone(value)), place ? h('small', {}, place) : null)));
@@ -321,7 +325,7 @@
         try {
           const response = await api('/api/rootcall/provision', {
             method: 'POST',
-            body: JSON.stringify({ phone_number: value, area_code: code.value.replace(/\D/g, '') || undefined, recover_existing: Boolean(recover) }),
+            body: JSON.stringify({ phone_number: value, area_code: (code.value.replace(/\D/g, '').length === 3 ? code.value.replace(/\D/g, '') : undefined), recover_existing: Boolean(recover) }),
           });
           if (!response.ok) {
             const message = await detail(response, 'Activation did not finish.');

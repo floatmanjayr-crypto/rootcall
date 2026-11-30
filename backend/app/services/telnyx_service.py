@@ -169,11 +169,17 @@ class TelnyxService:
         country_code: str = "US",
         limit: int = 10,
         best_effort: bool = False,
+        locality: Optional[str] = None,
+        administrative_area: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Search available DIDs. Returns [] when nothing matches; best_effort also offers nearby numbers."""
-        params = {"filter[country_code]": country_code, "limit": limit}
+        params = {"filter[country_code]": country_code, "filter[limit]": limit}
         if area_code:
             params["filter[national_destination_code]"] = area_code
+        if locality:
+            params["filter[locality]"] = locality
+        if administrative_area:
+            params["filter[administrative_area]"] = administrative_area
         if best_effort:
             params["filter[best_effort]"] = "true"
         try:

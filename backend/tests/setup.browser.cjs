@@ -22,9 +22,14 @@ async function newPage(browser, width, world) {
         if (path === '/api/auth/me') return json({ id: 7, email: 'o@example.com', full_name: world.fullName });
         if (path === '/api/payments/status') return json(world.paid ? { billing_available: true } : { billing_available: false });
         if (path === '/api/rootcall/my-number') return json(world.number ? { has_number: true, number: world.number } : { has_number: false });
-        if (path === '/api/rootcall/available-numbers') return json({ numbers: [
-            { phone_number: '+14075550101', locality: 'Orlando', region: 'FL' },
-            { phone_number: '+14075550102', locality: 'Orlando', region: 'FL' }] });
+        if (path === '/api/rootcall/available-numbers') {
+            const query = new URL(request.url()).searchParams;
+            world.searches.push(query.toString());
+            const byZip = query.has('zip');
+            return json({ match: byZip ? 'state' : 'area_code', location: byZip ? { city: 'Orlando', state: 'FL' } : null, numbers: [
+                { phone_number: '+14075550101', locality: 'Orlando', region: 'FL', distance_miles: byZip ? 0 : null },
+                { phone_number: '+14075550102', locality: 'Kissimmee', region: 'FL', distance_miles: byZip ? 17 : null }] });
+        }
         if (path === '/api/rootcall/provision') {
             world.provisionBodies.push(body);
             if (world.failProvision) { world.failProvision = false; return json({ detail: 'Retell was unavailable' }, 502); }
@@ -55,7 +60,7 @@ async function newPage(browser, width, world) {
     return { page, errors, context };
 }
 
-const fresh = () => ({ paid: true, number: '', cell: '', voice: '', fullName: 'Jordan Green', contacts: [], routing: false, routingCalls: 0, failRouting: false, patches: [], provisionBodies: [], calls: [], failProvision: false });
+const fresh = () => ({ searches: [], paid: true, number: '', cell: '', voice: '', fullName: 'Jordan Green', contacts: [], routing: false, routingCalls: 0, failRouting: false, patches: [], provisionBodies: [], calls: [], failProvision: false });
 
 (async () => {
     const browser = await chromium.launch({ headless: true });
@@ -73,7 +78,13 @@ const fresh = () => ({ paid: true, number: '', cell: '', voice: '', fullName: 'J
 
             await page.locator('#area').fill('4');
             await page.getByRole('button', { name: 'Find numbers' }).click();
-            await page.getByText('Enter a 3-digit area code').waitFor();
+            await page.getByText('Enter a 5-digit ZIP code').waitFor();
+            await page.locator('#area').fill('32801');
+            await page.getByRole('button', { name: 'Find numbers' }).click();
+            await page.locator('.pick').first().waitFor();
+            assert.deepEqual(world.searches.at(-1), 'zip=32801');
+            await page.getByText(/closest in FL/).waitFor();
+            await page.getByText('about 17 miles away').waitFor();
             await page.locator('#area').fill('407');
             await page.getByRole('button', { name: 'Find numbers' }).click();
             await page.locator('.pick').first().waitFor();

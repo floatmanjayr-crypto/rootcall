@@ -2,8 +2,8 @@
 """
 RootCall Client Portal API Routes - SECURE VERSION WITH TELNYX + RETELL
 """
-from app.services import rate_limit
-from fastapi import APIRouter, Depends, HTTPException, status
+from app.services import rate_limit, number_search
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
@@ -610,12 +610,13 @@ def require_paid_account(user: User) -> None:
 @router.get("/api/rootcall/available-numbers")
 async def get_available_numbers(
     area_code: Optional[str] = None,
+    zip_code: Optional[str] = Query(None, alias="zip"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
-    Search for available phone numbers from Telnyx
-    Query params: area_code (optional, e.g., "813")
+    Search for available phone numbers from Telnyx.
+    Query params: zip (5 digits, finds the closest numbers) or area_code (3 digits).
     """
     # Each search is a paid lookup at the carrier, so one account gets a fair share.
     rate_limit.enforce("number-search", f"user:{current_user.id}", 30, 600)
@@ -625,42 +626,45 @@ async def get_available_numbers(
     else:
         require_paid_account(current_user)
     require_agreements(db, current_user)
+    zip_code = (zip_code or "").strip()
+    area_code = (area_code or "").strip()
+    if zip_code and not number_search.ZIP_PATTERN.fullmatch(zip_code):
+        raise HTTPException(status_code=422, detail="Enter a 5-digit US ZIP code.")
+    if area_code and not re.fullmatch(r"[2-9]\d{2}", area_code):
+        raise HTTPException(status_code=422, detail="Enter a 3-digit US area code.")
     try:
-        log.info(f"Client {current_user.id} searching numbers for area code: {area_code}")
-        
-        # Initialize service
         telnyx = TelnyxService()
-        
-        # Search Telnyx for available numbers
-        numbers = telnyx.search_available_numbers(
-            area_code=area_code,
-            country_code="US",
-            limit=50
-        )
-        
-        # Format response for frontend
-        formatted_numbers = []
-        for num in numbers:
-            formatted_numbers.append({
-                "phone_number": num.get("phone_number"),
-                "locality": num.get("locality"),
-                "region": num.get("region_information", [{}])[0].get("region_name") if num.get("region_information") else None,
-                "rate_center": num.get("rate_center"),
-            })
-        
-        log.info(f"Found {len(formatted_numbers)} available numbers")
-        
-        return {
-            "success": True,
-            "count": len(formatted_numbers),
-            "numbers": formatted_numbers
-        }
-        
+        if zip_code:
+            log.info("Client %s searching numbers near a ZIP code", current_user.id)
+            try:
+                result = number_search.search_near_zip(telnyx.search_available_numbers, zip_code)
+            except number_search.UnknownZip:
+                raise HTTPException(status_code=422, detail="We couldn't find that ZIP code. Check it and try again.")
+            return {"success": True, "count": len(result["numbers"]), **result}
+
+        log.info("Client %s searching numbers for area code: %s", current_user.id, area_code)
+        numbers = telnyx.search_available_numbers(area_code=area_code or None, country_code="US", limit=50)
+        nearby = False
+        if not numbers and area_code:
+            # Nothing in that area code right now: offer the closest numbers Telnyx has.
+            numbers = telnyx.search_available_numbers(area_code=area_code, country_code="US", limit=50, best_effort=True)
+            nearby = bool(numbers)
+        formatted_numbers = [{
+            "phone_number": num.get("phone_number"),
+            "locality": num.get("locality"),
+            "region": num.get("region_information", [{}])[0].get("region_name") if num.get("region_information") else None,
+            "rate_center": num.get("rate_center"),
+        } for num in numbers]
+        log.info("Found %s available numbers", len(formatted_numbers))
+        return {"success": True, "count": len(formatted_numbers), "numbers": formatted_numbers,
+                "match": "nearby" if nearby else "area_code"}
+    except HTTPException:
+        raise
     except Exception as e:
-        log.error(f"Error searching available numbers: {e}")
+        log.error("Error searching available numbers: %s", e)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to search numbers: {str(e)}"
+            detail="Number search is temporarily unavailable. Please try again."
         )
 
 

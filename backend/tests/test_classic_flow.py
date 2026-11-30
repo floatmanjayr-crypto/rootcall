@@ -93,9 +93,19 @@ class ClassicFlowTest(unittest.TestCase):
         self.assertEqual(login.status_code, 200, login.text)
         self.assertEqual(login.json()["next_url"], "/static/client-portal.html")
 
-    def test_checkout_matches_the_original_contract_for_every_plan(self):
+    def test_family_and_guardian_are_coming_soon_and_never_reach_stripe(self):
         data, headers = self.signup()
-        for tier, price in (("essential", "price_e"), ("family", "price_f"), ("guardian", "price_g")):
+        self.session.reset_mock()
+        for tier in ("family", "guardian"):
+            response = self.client.post("/api/payments/create-checkout", headers=headers,
+                                        json={"tier": tier, "user_id": data["user"]["id"]})
+            self.assertEqual(response.status_code, 422, response.text)
+            self.assertIn("coming soon", response.json()["detail"])
+        self.session.assert_not_called()
+
+    def test_checkout_matches_the_original_contract(self):
+        data, headers = self.signup()
+        for tier, price in (("essential", "price_e"),):
             response = self.client.post("/api/payments/create-checkout", headers={**headers, "Origin": "https://rootcall.onrender.com"},
                                         json={"tier": tier, "user_id": data["user"]["id"]})
             self.assertEqual(response.status_code, 200, response.text)

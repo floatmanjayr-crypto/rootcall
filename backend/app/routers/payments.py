@@ -22,6 +22,7 @@ from app.services.payment_verification import billing_summary, refresh_payment, 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/payments", tags=["Payments"])
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY", "")
+COMING_SOON_PLANS = {"family", "guardian"}
 PRICE_MAP = {
     "essential": os.getenv("STRIPE_ESSENTIAL_PRICE_ID"),
     "family": os.getenv("STRIPE_FAMILY_PRICE_ID"),
@@ -77,10 +78,12 @@ def create_checkout_session(
     if data.user_id is not None and data.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Cannot create checkout for another account.")
     require_agreements(db, current_user, everything=False)
+    if data.tier in COMING_SOON_PLANS:
+        raise HTTPException(status_code=422, detail="That plan is coming soon. Essential is available now.")
     if not automated_onboarding_enabled():
         return classic_checkout(data, request, current_user)
     if data.tier != "essential":
-        raise HTTPException(status_code=422, detail="Only the single-line Essential plan is available at launch.")
+        raise HTTPException(status_code=422, detail="That plan is coming soon. Essential is available now.")
     if not stripe.api_key:
         raise HTTPException(status_code=503, detail="Payments are not configured.")
     if not PRICE_MAP.get(data.tier):

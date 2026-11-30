@@ -102,6 +102,7 @@
       { key: 'voice', label: 'Voice' },
       { key: 'phone', label: 'Your phone' },
       { key: 'contacts', label: 'Trusted contacts' },
+      { key: 'forwarding', label: 'Protect your number' },
     ];
     const S = { token: null, id: null, name: '', number: '', config: {}, current: 0, voices: [], numbers: [], added: [] };
 
@@ -144,6 +145,15 @@
         points: ['Family and friends you add here skip screening and ring your phone directly.', 'This step is optional. You can add people later.', 'Add the number they call from, with the area code.'],
         faq: [
           ['What if someone calls from a new number?', 'They will be screened like anyone else, and the assistant will connect them once they ask for you by name.'],
+        ],
+      },
+      forwarding: {
+        title: 'Why forwarding matters',
+        points: ['People who already have your real number can ring it directly. Forwarding sends those calls to your assistant first.', 'Your carrier sets it up with a short code you dial on your phone. We show you the right one.', 'You can turn it off at any time with the code shown.'],
+        faq: [
+          ['Which option should I pick?', '"When I don\'t answer" is the safest. Your phone rings first and your assistant takes over if you do not pick up. "Every call" screens everything, but it may not work on every carrier, so test it.'],
+          ['Will my carrier charge me?', 'Forwarded calls can use minutes or carry a fee on some plans. Check your plan, or ask us.'],
+          ['The code did not work', 'Star codes can be blocked by some plans or outside your carrier\'s coverage area. Try your phone settings, or request a callback and we will do it with you.'],
         ],
       },
       done: {
@@ -235,7 +245,7 @@
         h('h2', {}, g.title),
         h('ul', {}, g.points.map(p => h('li', {}, p))),
         ...g.faq.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a))),
-        h('div', { class: 'help' }, 'Still stuck? Email ', h('a', { href: 'mailto:support@rootcaller.com' }, 'support@rootcaller.com'), ' and include the email you signed up with.'),
+        h('div', { class: 'help' }, 'Still stuck? ', h('a', { href: '/static/callback.html?topic=setup' }, 'Request a callback'), ' or email ', h('a', { href: 'mailto:support@rootcaller.com' }, 'support@rootcaller.com'), ' and include the email you signed up with.'),
       );
     }
 
@@ -248,7 +258,7 @@
       renderSteps();
       renderGuide();
       const key = S.current >= STEPS.length ? 'done' : STEPS[S.current].key;
-      ({ number: stepNumber, name: stepName, voice: stepVoice, phone: stepPhone, contacts: stepContacts, done: stepDone })[key](panel);
+      ({ number: stepNumber, name: stepName, voice: stepVoice, phone: stepPhone, contacts: stepContacts, forwarding: stepForwarding, done: stepDone })[key](panel);
       if (focus) { const title = document.getElementById('step-title'); if (title) title.focus(); }
     }
 
@@ -542,6 +552,114 @@
       });
     }
 
+    // ---------- Step 6: protect your real number (optional) ----------
+    function stepForwarding(panel) {
+      const carrier = h('select', { id: 'carrier', 'aria-describedby': 'carrier-hint' },
+        h('option', { value: 'verizon' }, 'Verizon'), h('option', { value: 'att' }, 'AT&T'), h('option', { value: 'tmobile' }, 'T-Mobile'),
+        h('option', { value: 'other' }, 'Another carrier or not sure'));
+      const radio = (value, label, hint, checked) => h('label', { class: 'pick' },
+        h('input', { type: 'radio', name: 'fwd-mode', value, checked }), h('span', {}, h('strong', {}, label), h('small', {}, hint)));
+      const modes = h('fieldset', { class: 'picks' }, h('legend', { class: 'hint' }, 'When should calls go to your assistant?'),
+        radio('unanswered', 'When I don\'t answer (recommended)', 'Your phone rings first. If you miss it or you are busy, your assistant takes over.', true),
+        radio('all', 'Every call', 'Your phone stops ringing for new calls. Test it right away, it may not work on every carrier.', false));
+      const show = h('button', { class: 'btn', type: 'button' }, 'Show me how');
+      const status = h('div', { id: 'status' });
+      const result = h('div', { id: 'fwd-result' });
+      panel.append(
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Protect your real number'),
+        h('p', { class: 'lead' }, 'Optional, but it is the only way to screen people who already have your real number. Forward it to your Shield number.'),
+        h('label', { for: 'carrier' }, 'Your carrier'), carrier,
+        h('p', { class: 'hint', id: 'carrier-hint' }, 'The company you pay for your mobile service.'),
+        modes,
+        h('div', { class: 'actions' }, show, h('button', { class: 'btn secondary', type: 'button', onclick: () => go(6) }, 'Skip for now')),
+        status, result,
+        h('p', { class: 'hint' }, 'Would you rather talk to a person? ', h('a', { href: '/static/callback.html?topic=forwarding' }, 'Request a callback'), '.'),
+      );
+      const mode = () => panel.querySelector('input[name="fwd-mode"]:checked').value;
+
+      function copyButton(text) {
+        const button = h('button', { class: 'btn secondary fixed', type: 'button', 'aria-label': `Copy ${text}` }, 'Copy');
+        button.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; }
+          catch (error) { button.textContent = 'Select and copy'; }
+          setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+        });
+        return button;
+      }
+      const codeRow = (item) => h('div', { class: 'row', style: 'align-items:center;margin:.4rem 0' },
+        h('div', { style: 'flex:1' }, h('div', { class: 'hint' }, item.label), h('code', { style: 'font-size:1.15rem;font-weight:700;word-break:break-all' }, item.code)),
+        copyButton(item.code), h('a', { class: 'btn secondary fixed', href: item.dial_uri }, 'Dial'));
+
+      show.addEventListener('click', async () => {
+        status.textContent = ''; result.textContent = '';
+        show.disabled = true;
+        status.append(working('Getting your steps...'));
+        try {
+          const response = await api(`/api/rootcall/forwarding/instructions?carrier=${carrier.value}&mode=${mode()}`);
+          if (!response.ok) throw new Error(await detail(response, 'Could not load the steps.'));
+          const data = await response.json();
+          status.textContent = '';
+          result.append(h('div', {},
+            h('h2', { style: 'font-size:1.1rem;margin:1.4rem 0 .3rem' }, `${data.carrier_name}: how to set it up`),
+            h('p', {}, data.summary),
+            h('ol', { class: 'next' }, data.steps.map(step => h('li', {}, step))),
+            data.codes.map(codeRow),
+            data.notes.map(text => h('p', { class: 'hint' }, text)),
+            data.turn_off.length ? h('div', {}, h('h3', { style: 'font-size:1rem;margin:1.2rem 0 .2rem' }, 'To turn it off later'), data.turn_off.map(codeRow)) : null,
+            data.source ? h('p', { class: 'hint' }, 'Steps from ', h('a', { href: data.source, target: '_blank', rel: 'noopener' }, `${data.carrier_name}'s support page`), `, checked ${data.reviewed}. Carriers change these, so tell us if something does not match.`) : h('p', { class: 'hint' }, `Checked ${data.reviewed}. Menu names vary by phone.`),
+            testPanel(),
+            h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => go(6) }, 'Finish setup')),
+          ));
+        } catch (error) {
+          status.textContent = '';
+          if (error.message !== 'Session expired') status.append(note('error', error.message));
+        } finally { show.disabled = false; }
+      });
+
+      function testPanel() {
+        const out = h('div', { id: 'fwd-test', 'aria-live': 'polite' });
+        const start = h('button', { class: 'btn secondary', type: 'button' }, 'Start the test');
+        const cell = S.config.client_cell ? formatPhone(S.config.client_cell) : 'your regular number';
+        let timer = null;
+        start.addEventListener('click', async () => {
+          clearInterval(timer);
+          out.textContent = '';
+          start.disabled = true;
+          try {
+            const first = await api('/api/rootcall/forwarding/check');
+            if (!first.ok) throw new Error(await detail(first, 'Could not start the test.'));
+            const since = (await first.json()).now;
+            out.append(working(`Waiting for your call. From a different phone, call ${cell} (not your Shield number). ${mode() === 'unanswered' ? 'Do not pick up on your own phone. Let it ring.' : ''}`));
+            const deadline = Date.now() + 120000;
+            timer = setInterval(async () => {
+              try {
+                const poll = await api(`/api/rootcall/forwarding/check?since=${encodeURIComponent(since)}`);
+                const data = poll.ok ? await poll.json() : { received: false };
+                if (data.received) {
+                  clearInterval(timer);
+                  out.textContent = '';
+                  out.append(note('ok', `It works. We saw a call${data.call.from_last4 ? ` from a number ending ${data.call.from_last4}` : ''} reach your assistant.`),
+                    note('warn', mode() === 'all' ? 'Now say your name when asked. Your phone should ring. If it never does, turn forwarding off with the code above and choose "When I don\'t answer".' : 'Say your name when asked. Your phone should ring again.'));
+                  start.disabled = false; start.textContent = 'Test again';
+                } else if (Date.now() > deadline) {
+                  clearInterval(timer);
+                  out.textContent = '';
+                  out.append(note('warn', 'We did not see a call reach your assistant. Check that you dialed your regular number, that the code was confirmed, and try again.'),
+                    h('p', { class: 'hint' }, h('a', { href: '/static/callback.html?topic=forwarding' }, 'Request a callback'), ' and we will set it up with you.'));
+                  start.disabled = false;
+                }
+              } catch (error) { /* keep waiting */ }
+            }, 3000);
+          } catch (error) {
+            if (error.message !== 'Session expired') out.append(note('error', error.message));
+            start.disabled = false;
+          }
+        });
+        return h('div', { style: 'margin-top:1.6rem' }, h('h3', { style: 'font-size:1rem;margin:0 0 .3rem' }, 'Check that it works'),
+          h('p', { class: 'hint' }, 'After you set it up, we can watch for a test call.'), start, out);
+      }
+    }
+
     // ---------- Done ----------
     function stepDone(panel) {
       const voice = S.voices.find(v => v.voice_id === S.config.voice_id);
@@ -563,6 +681,7 @@
           h('li', {}, 'When asked who you are calling for, say your name.'),
           h('li', {}, 'Your phone should ring.')),
         h('div', { class: 'actions' }, h('a', { class: 'btn', href: '/static/client-portal.html' }, 'Open my dashboard')),
+        h('p', { class: 'hint' }, 'Need a hand with anything? ', h('a', { href: '/static/callback.html' }, 'Request a callback'), '.'),
       );
       if (!voice && S.config.voice_id && !S.voices.length) {
         api('/api/rootcall/voice-options').then(r => r.ok ? r.json() : { voices: [] }).then(data => {

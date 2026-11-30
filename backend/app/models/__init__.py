@@ -23,3 +23,7 @@ __all__.append("AgentTemplate")
 from app.models.legal_acceptance import LegalAcceptance
 
 __all__.append("LegalAcceptance")
+
+from app.models.callback_request import CallbackRequest
+
+__all__.append("CallbackRequest")

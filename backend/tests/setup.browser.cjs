@@ -51,6 +51,20 @@ async function newPage(browser, width, world) {
             world.routing = true;
             return json({ success: true });
         }
+        if (path === '/api/rootcall/forwarding/instructions') {
+            const query = new URL(request.url()).searchParams;
+            world.forwardingAsks.push(query.toString());
+            return json({ carrier_name: 'Verizon', mode: query.get('mode'), summary: 'Your phone rings first.', shield_number: '(407) 555-0102',
+                codes: [{ label: 'Forward when busy or unanswered', code: '*714075550102', dial_uri: 'tel:%2A714075550102' }],
+                turn_off: [{ label: 'Turn forwarding off', code: '*73', dial_uri: 'tel:%2A73' }],
+                steps: ['Open the keypad.', 'Dial each code below.'], notes: ['Listen for beeps.'],
+                source: 'https://www.verizon.com/support/knowledge-base-181139/', reviewed: 'November 2026' });
+        }
+        if (path === '/api/rootcall/forwarding/check') {
+            const since = new URL(request.url()).searchParams.get('since');
+            if (!since) return json({ now: '2026-11-30T12:00:00', received: false, call: null });
+            return json({ now: '2026-11-30T12:00:05', received: true, call: { time: '2026-11-30T12:00:03', from_last4: '9876', action: 'screened' } });
+        }
         if (path === '/api/rootcall/voice-options') return json({ voices: [
             { voice_id: 'v-adrian', voice_name: 'Adrian', gender: 'male', accent: 'American', preview_audio_url: 'https://example.com/a.mp3' },
             { voice_id: 'v-grace', voice_name: 'Grace', gender: 'female', accent: '', preview_audio_url: null }] });
@@ -60,7 +74,7 @@ async function newPage(browser, width, world) {
     return { page, errors, context };
 }
 
-const fresh = () => ({ searches: [], paid: true, number: '', cell: '', voice: '', fullName: 'Jordan Green', contacts: [], routing: false, routingCalls: 0, failRouting: false, patches: [], provisionBodies: [], calls: [], failProvision: false });
+const fresh = () => ({ forwardingAsks: [], searches: [], paid: true, number: '', cell: '', voice: '', fullName: 'Jordan Green', contacts: [], routing: false, routingCalls: 0, failRouting: false, patches: [], provisionBodies: [], calls: [], failProvision: false });
 
 (async () => {
     const browser = await chromium.launch({ headless: true });
@@ -150,6 +164,23 @@ const fresh = () => ({ searches: [], paid: true, number: '', cell: '', voice: ''
                 assert.equal(world.routingCalls, 1);
                 await page.getByRole('button', { name: 'Continue anyway' }).click();
             }
+
+            // protect your real number (optional step)
+            await page.getByRole('heading', { name: 'Protect your real number' }).waitFor();
+            assert.match(await page.locator('#steps li[aria-current="step"]').innerText(), /Protect your number/);
+            assert.equal(await page.locator('input[name="fwd-mode"]:checked').getAttribute('value'), 'unanswered');
+            await page.locator('#carrier').selectOption('verizon');
+            await page.getByRole('button', { name: 'Show me how' }).click();
+            await page.getByText('*714075550102').waitFor();
+            assert.equal(world.forwardingAsks.at(-1), 'carrier=verizon&mode=unanswered');
+            assert.equal(await page.locator('a', { hasText: 'Dial' }).first().getAttribute('href'), 'tel:%2A714075550102');
+            await page.getByText('*73').first().waitFor();
+            await page.getByRole('button', { name: 'Start the test' }).click();
+            await page.getByText(/ending 9876/).waitFor({ timeout: 10000 });
+            assert.equal(await page.locator('a', { hasText: 'Request a callback' }).first().getAttribute('href'), '/static/callback.html?topic=forwarding');
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'no horizontal overflow on the forwarding step');
+            if (shots && width === 1440) await page.screenshot({ path: `${shots}/setup-forwarding.png`, fullPage: true });
+            await page.getByRole('button', { name: 'Finish setup' }).click();
 
             // done
             assert.ok(world.routingCalls >= 1, 'trusted routing is connected when contacts exist');

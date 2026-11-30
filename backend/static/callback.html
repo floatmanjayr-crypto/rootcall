@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0c3b2e">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <title>Request a callback · RootCaller</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--pine:#0c3b2e;--signal:#1f8a5b;--paper:#f2f5f1;--line:#dde5df;--ink:#14201a;--muted:#56655d;--danger:#8f2a20}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',system-ui,sans-serif;line-height:1.6}
+    header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.5rem;background:#fff;border-bottom:1px solid var(--line)}
+    header a.brand{font-weight:800;color:var(--pine);text-decoration:none;font-size:1.2rem}
+    main{max-width:620px;margin:0 auto;padding:2rem 1.5rem 4rem}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:2rem;margin-bottom:1.2rem}
+    h1{margin:0 0 .4rem;color:var(--pine);font-size:clamp(1.5rem,4vw,2rem);line-height:1.2}
+    h2{margin:0 0 .6rem;color:var(--pine);font-size:1.15rem}
+    p.lead{margin:0 0 1.2rem;color:var(--muted);max-width:56ch}
+    label{display:block;margin:1rem 0 .3rem;font-weight:700;color:var(--pine)}
+    input,select,textarea{width:100%;padding:.7rem .8rem;border:1px solid #b9c7be;border-radius:8px;font:inherit;color:var(--ink);background:#fff}
+    textarea{min-height:6rem;resize:vertical}
+    input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--signal);outline-offset:2px}
+    button.primary{margin-top:1.4rem;padding:.8rem 1.4rem;border:0;border-radius:8px;background:var(--pine);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+    button.primary[disabled]{opacity:.6;cursor:wait}
+    button.quiet{padding:.45rem .9rem;border:1px solid #b9c7be;border-radius:8px;background:#fff;color:var(--pine);font:inherit;font-weight:600;cursor:pointer}
+    .status{margin-top:1rem;min-height:1.5rem;font-weight:600}
+    .status.error{color:var(--danger)}
+    .status.ok{color:var(--signal)}
+    .hint{color:var(--muted);font-size:.95rem;margin:.3rem 0 0}
+    ul.booked{list-style:none;margin:0;padding:0}
+    ul.booked li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.7rem 0;border-top:1px solid var(--line)}
+    ul.booked li:first-child{border-top:0}
+    .fine{color:var(--muted);font-size:.95rem}
+    .fine a{color:var(--pine)}
+  </style>
+</head>
+<body>
+  <header><a class="brand" href="/">RootCaller</a><a href="/static/client-portal.html">Dashboard</a></header>
+  <main>
+    <div class="card">
+      <h1>Request a callback</h1>
+      <p class="lead">Pick a day and a time window and a RootCaller specialist will call you to help, for example with call forwarding. We never ask for card numbers or passwords.</p>
+      <form id="form" novalidate>
+        <label for="phone">Phone number to call</label>
+        <input id="phone" type="tel" autocomplete="tel" placeholder="(407) 555-0100">
+        <label for="date">Day</label>
+        <input id="date" type="date">
+        <label for="window">Time window</label>
+        <select id="window">
+          <option value="morning">Morning, 9am to 12pm</option>
+          <option value="afternoon" selected>Afternoon, 12pm to 5pm</option>
+          <option value="evening">Evening, 5pm to 8pm</option>
+        </select>
+        <p class="hint" id="zone"></p>
+        <label for="topic">What do you need help with?</label>
+        <select id="topic">
+          <option value="forwarding">Call forwarding setup</option>
+          <option value="setup">Setting up my number</option>
+          <option value="billing">Billing</option>
+          <option value="other">Something else</option>
+        </select>
+        <label for="notes">Anything we should know? (optional)</label>
+        <textarea id="notes" maxlength="1000" placeholder="For example, your carrier or what you tried."></textarea>
+        <button class="primary" type="submit" id="send">Request callback</button>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+    <div class="card" id="booked-card" hidden>
+      <h2>Your scheduled callbacks</h2>
+      <ul class="booked" id="booked"></ul>
+      <p class="hint">Need a different time? Cancel and request a new one, or reply to your confirmation email.</p>
+    </div>
+    <p class="fine">Prefer to write? <a href="/static/support.html">Send us a message</a> or email <a href="mailto:support@rootcaller.com">support@rootcaller.com</a>.</p>
+  </main>
+  <script>
+    (function () {
+      var token = localStorage.getItem('access_token') || localStorage.getItem('token');
+      if (!token) { location.replace('/static/login.html'); return; }
+      var $ = function (id) { return document.getElementById(id); };
+      var zone = 'UTC';
+      try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) {}
+      $('zone').textContent = 'Times are in your time zone: ' + zone.replace('_', ' ') + '.';
+      var params = new URLSearchParams(location.search);
+      if (params.get('topic') && $('topic').querySelector('option[value="' + params.get('topic') + '"]')) $('topic').value = params.get('topic');
+      function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+      var today = new Date(); var last = new Date(); last.setDate(last.getDate() + 30);
+      $('date').min = iso(today); $('date').max = iso(last);
+      var tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); $('date').value = iso(tomorrow);
+      function api(path, options) {
+        options = options || {};
+        options.headers = Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, options.headers || {});
+        return fetch(path, options).then(function (r) {
+          if (r.status === 401) { location.replace('/static/login.html'); throw new Error('Session expired'); }
+          return r;
+        });
+      }
+      function say(text, kind) { $('status').textContent = text; $('status').className = 'status ' + (kind || ''); }
+      function prettyDate(value) { var p = value.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }); }
+      function loadBooked() {
+        api('/api/rootcall/callback-request').then(function (r) { return r.ok ? r.json() : { requests: [] }; }).then(function (data) {
+          var list = $('booked'); list.textContent = '';
+          data.requests.forEach(function (item) {
+            var li = document.createElement('li');
+            var text = document.createElement('span');
+            text.textContent = prettyDate(item.preferred_date) + ', ' + item.window_label + ' to ' + item.phone;
+            var cancel = document.createElement('button');
+            cancel.type = 'button'; cancel.className = 'quiet'; cancel.textContent = 'Cancel';
+            cancel.setAttribute('aria-label', 'Cancel callback on ' + prettyDate(item.preferred_date));
+            cancel.addEventListener('click', function () {
+              cancel.disabled = true;
+              api('/api/rootcall/callback-request/' + item.id, { method: 'DELETE' }).then(function () { say('Callback cancelled.', 'ok'); loadBooked(); });
+            });
+            li.append(text, cancel); list.append(li);
+          });
+          $('booked-card').hidden = !data.requests.length;
+        }).catch(function () {});
+      }
+      api('/api/auth/me').then(function (r) { return r.ok ? r.json() : null; }).then(function (me) {
+        if (!me) return;
+        return api('/api/rootcall/config/' + me.id).then(function (r) { return r.ok ? r.json() : null; }).then(function (config) {
+          if (config && config.client_cell && !$('phone').value) $('phone').value = config.client_cell.replace(/^\+1/, '');
+        });
+      }).catch(function () {});
+      loadBooked();
+      $('form').addEventListener('submit', function (event) {
+        event.preventDefault();
+        var digits = $('phone').value.replace(/\D/g, '');
+        if (digits.length !== 10 && !(digits.length === 11 && digits[0] === '1')) { say('Enter the phone number we should call, with the area code.', 'error'); $('phone').focus(); return; }
+        if (!$('date').value) { say('Choose a day.', 'error'); $('date').focus(); return; }
+        $('send').disabled = true; say('Sending…');
+        api('/api/rootcall/callback-request', { method: 'POST', body: JSON.stringify({
+          phone: $('phone').value, preferred_date: $('date').value, time_window: $('window').value,
+          timezone: zone, topic: $('topic').value, notes: $('notes').value }) })
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, body: b }; }); })
+          .then(function (res) {
+            if (res.ok) { $('notes').value = ''; say('Requested. We will call ' + res.body.phone.replace(/^\+1/, '') + ' on ' + prettyDate(res.body.preferred_date) + ', ' + res.body.window_label + '. A confirmation is on its way to your email.', 'ok'); loadBooked(); }
+            else { say(typeof res.body.detail === 'string' ? res.body.detail : 'Check your details and try again.', 'error'); }
+          })
+          .catch(function (error) { if (error.message !== 'Session expired') say('We could not send your request. Check your connection or email support@rootcaller.com.', 'error'); })
+          .then(function () { $('send').disabled = false; });
+      });
+    })();
+  </script>
+</body>
+</html>

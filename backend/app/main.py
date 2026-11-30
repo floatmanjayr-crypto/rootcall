@@ -15,7 +15,7 @@ from app.core.deps import require_operator
 from sqlalchemy import inspect, text
 from app.routers import rootcall_portal
 from app.routers import payments, number_management, auth, admin
-from app.routers import live_calls, onboarding, trusted_inbound, legal
+from app.routers import live_calls, onboarding, trusted_inbound, legal, support
 
 # Import routers
 from app.routers import (
@@ -134,6 +134,7 @@ app.include_router(live_calls.router)
 app.include_router(onboarding.router)
 app.include_router(trusted_inbound.router)
 app.include_router(legal.router)
+app.include_router(support.router)
 
 @app.get("/")
 async def root():

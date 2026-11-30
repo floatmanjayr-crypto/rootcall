@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0c3b2e">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <title>Contact support · RootCaller</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--pine:#0c3b2e;--signal:#1f8a5b;--paper:#f2f5f1;--line:#dde5df;--ink:#14201a;--muted:#56655d;--danger:#8f2a20}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',system-ui,sans-serif;line-height:1.6}
+    header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.5rem;background:#fff;border-bottom:1px solid var(--line)}
+    header a.brand{font-weight:800;color:var(--pine);text-decoration:none;font-size:1.2rem}
+    main{max-width:620px;margin:0 auto;padding:2rem 1.5rem 4rem}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:2rem}
+    h1{margin:0 0 .4rem;color:var(--pine);font-size:clamp(1.5rem,4vw,2rem);line-height:1.2}
+    p.lead{margin:0 0 1.4rem;color:var(--muted);max-width:56ch}
+    label{display:block;margin:1rem 0 .3rem;font-weight:700;color:var(--pine)}
+    input,select,textarea{width:100%;padding:.7rem .8rem;border:1px solid #b9c7be;border-radius:8px;font:inherit;color:var(--ink);background:#fff}
+    textarea{min-height:9rem;resize:vertical}
+    input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--signal);outline-offset:2px}
+    .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+    button{margin-top:1.4rem;padding:.8rem 1.4rem;border:0;border-radius:8px;background:var(--pine);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+    button[disabled]{opacity:.6;cursor:wait}
+    .status{margin-top:1rem;min-height:1.5rem;font-weight:600}
+    .status.error{color:var(--danger)}
+    .status.ok{color:var(--signal)}
+    .fine{margin-top:1.6rem;color:var(--muted);font-size:.95rem}
+    .fine a{color:var(--pine)}
+  </style>
+</head>
+<body>
+  <header><a class="brand" href="/">RootCaller</a></header>
+  <main>
+    <div class="card">
+      <h1>Contact support</h1>
+      <p class="lead">Tell us what you need and we'll reply by email.</p>
+      <form id="form" novalidate>
+        <label for="name">Your name (optional)</label>
+        <input id="name" name="name" autocomplete="name" maxlength="120">
+        <label for="email">Your email</label>
+        <input id="email" name="email" type="email" autocomplete="email" required>
+        <label for="topic">What is this about?</label>
+        <select id="topic" name="topic">
+          <option value="account">Account or sign-in</option>
+          <option value="billing">Billing</option>
+          <option value="setup">Phone number or setup</option>
+          <option value="calls">A call or scam screening</option>
+          <option value="other" selected>Something else</option>
+        </select>
+        <label for="message">Message</label>
+        <textarea id="message" name="message" required minlength="10" maxlength="4000"></textarea>
+        <div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+        <button type="submit" id="send">Send message</button>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </form>
+      <p class="fine">Prefer email? Write to <a href="mailto:support@rootcaller.com">support@rootcaller.com</a>. Please don't include card numbers or passwords.</p>
+    </div>
+  </main>
+  <script>
+    (function () {
+      var form = document.getElementById('form');
+      var status = document.getElementById('status');
+      var send = document.getElementById('send');
+      var params = new URLSearchParams(location.search);
+      if (params.get('topic') && form.topic.querySelector('option[value="' + params.get('topic') + '"]')) form.topic.value = params.get('topic');
+      var token = localStorage.getItem('access_token') || localStorage.getItem('token');
+      if (token) {
+        fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + token } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (me) {
+            if (!me) return;
+            var user = me.user || me;
+            if (user.email && !form.email.value) form.email.value = user.email;
+            if (user.full_name && !form.name.value) form.name.value = user.full_name;
+          }).catch(function () {});
+      }
+      function say(text, kind) { status.textContent = text; status.className = 'status ' + (kind || ''); }
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (!form.email.value.trim() || !/^\S+@\S+\.\S+$/.test(form.email.value.trim())) { say('Enter the email address we should reply to.', 'error'); form.email.focus(); return; }
+        if (form.message.value.trim().length < 10) { say('Write a few words about what you need (at least 10 characters).', 'error'); form.message.focus(); return; }
+        send.disabled = true; say('Sending…');
+        fetch('/api/support', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: form.name.value, email: form.email.value.trim(), topic: form.topic.value, message: form.message.value, website: form.website.value })
+        }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, body: b }; }); })
+          .then(function (res) {
+            if (res.ok) { form.reset(); say(res.body.message || 'Thanks. We received your message.', 'ok'); }
+            else { say(typeof res.body.detail === 'string' ? res.body.detail : 'Check your details and try again.', 'error'); }
+          })
+          .catch(function () { say('We could not send your message. Check your connection or email support@rootcaller.com.', 'error'); })
+          .then(function () { send.disabled = false; });
+      });
+    })();
+  </script>
+</body>
+</html>

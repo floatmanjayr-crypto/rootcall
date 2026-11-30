@@ -369,6 +369,8 @@ class RetellService:
             log.warning("LLM %s is published; syncing identity on a new agent draft", llm_id)
             return self._update_llm_on_new_draft(agent_id, agent, llm_id, fields)
 
+    TRANSFER_MODE = "sip_refer"
+
     def configure_transfer_tool(
         self, agent_id: str, transfer_number: Optional[str] = None,
         custom_sip_headers: Optional[Dict[str, str]] = None,
@@ -405,10 +407,9 @@ class RetellService:
                     "type": "predefined",
                     "number": transfer_number
                 },
-                "transfer_option": {
-                    "type": "cold_transfer",
-                    "cold_transfer_mode": "sip_invite"
-                }
+                # SIP REFER hands the caller to the customer's phone with their own caller ID.
+                # SIP INVITE shows the agent's (Shield) number instead, so do not use it here.
+                "transfer_option": {"type": "cold_transfer", "cold_transfer_mode": self.TRANSFER_MODE},
             }
             headers = custom_sip_headers if custom_sip_headers is not None else previous_transfer.get("custom_sip_headers")
             if headers:
@@ -442,7 +443,12 @@ class RetellService:
             llm = self._get(f"/get-retell-llm/{llm_id}")
             current = next((t for t in (llm.get("general_tools") or []) if t.get("name") == "transfer_call"), None)
             held = ((current or {}).get("transfer_destination") or {}).get("number")
-            if held == transfer_number or (current is None and not transfer_number):
+            mode = ((current or {}).get("transfer_option") or {}).get("cold_transfer_mode")
+            if current is None and not transfer_number:
+                return False
+            # An agent already holding this number but on another transfer mode is rewritten too,
+            # so saving the number again repairs agents set up with SIP INVITE.
+            if held == transfer_number and mode == self.TRANSFER_MODE:
                 return False
         self.configure_transfer_tool(agent_id, transfer_number)
         return True

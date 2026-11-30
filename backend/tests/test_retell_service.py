@@ -147,7 +147,7 @@ class RetellPublishingTest(unittest.TestCase):
     def test_service_authenticates_with_configured_key(self):
         self.assertEqual(self.service.headers["Authorization"], "Bearer unused-test-key")
 
-    def test_transfer_updates_llm_preserves_tools_and_sip_invite_without_republishing(self):
+    def test_transfer_updates_llm_preserves_tools_and_uses_sip_refer_without_republishing(self):
         existing_tools = [{"type": "custom", "name": "lookup_contact"}]
         agent = {"response_engine": {"type": "retell-llm", "llm_id": "llm-test"}}
         with patch.object(self.service, "_get", side_effect=[agent, {"general_tools": existing_tools}]), \
@@ -161,11 +161,26 @@ class RetellPublishingTest(unittest.TestCase):
                     "type": "transfer_call", "name": "transfer_call",
                     "description": "Transfer a screened legitimate caller to this RootCaller customer's personal phone.",
                     "transfer_destination": {"type": "predefined", "number": "+12025550102"},
-                    "transfer_option": {"type": "cold_transfer", "cold_transfer_mode": "sip_invite"},
+                    "transfer_option": {"type": "cold_transfer", "cold_transfer_mode": "sip_refer"},
                 },
             ],
         }, expected=200)
         publish.assert_not_called()
+
+    def test_saving_the_same_number_again_repairs_an_agent_set_up_with_sip_invite(self):
+        def tool(mode):
+            return {"type": "transfer_call", "name": "transfer_call",
+                    "transfer_destination": {"type": "predefined", "number": "+12025550102"},
+                    "transfer_option": {"type": "cold_transfer", "cold_transfer_mode": mode}}
+        agent = {"response_engine": {"type": "retell-llm", "llm_id": "llm-test"}}
+        for mode, rewritten in (("sip_invite", True), (None, True), ("sip_refer", False)):
+            with self.subTest(mode=mode):
+                llm = {"general_tools": [tool(mode) if mode else {**tool("x"), "transfer_option": {"type": "cold_transfer"}}]}
+                with patch.object(self.service, "_get", side_effect=[agent, llm]), \
+                        patch.object(self.service, "configure_transfer_tool") as configure:
+                    result = self.service.set_forwarding_number("agent-test", "+12025550102")
+                self.assertEqual(result, rewritten)
+                self.assertEqual(configure.called, rewritten)
 
     def test_published_llm_is_edited_on_a_new_agent_draft(self):
         agent = {"response_engine": {"type": "retell-llm", "llm_id": "llm-old", "version": 3},
@@ -221,7 +236,8 @@ class RetellPublishingTest(unittest.TestCase):
     def test_set_forwarding_number_skips_the_edit_when_the_agent_already_has_it(self):
         agent = {"response_engine": {"type": "retell-llm", "llm_id": "llm-1"}}
         tool = {"type": "transfer_call", "name": "transfer_call",
-                "transfer_destination": {"type": "predefined", "number": "+12025550102"}}
+                "transfer_destination": {"type": "predefined", "number": "+12025550102"},
+                "transfer_option": {"type": "cold_transfer", "cold_transfer_mode": "sip_refer"}}
         with patch.object(self.service, "_get", side_effect=[agent, {"general_tools": [tool]}]), \
                 patch.object(self.service, "configure_transfer_tool") as configure:
             self.assertFalse(self.service.set_forwarding_number("agent-1", "+12025550102"))

@@ -46,6 +46,7 @@ class Settings:
 
     # Email (SendGrid) — transactional mail such as password resets.
     # Password recovery requires a configured provider and public application URL.
+    RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
     SENDGRID_API_KEY: str = os.getenv("SENDGRID_API_KEY", "")
     SENDER_EMAIL: str = os.getenv("SENDER_EMAIL", "no-reply@rootcaller.com")
 

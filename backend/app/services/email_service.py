@@ -1,35 +1,56 @@
-import os
-from sendgrid import SendGridAPIClient
-from sendgrid.helpers.mail import Mail
+import logging
+
+import requests
+
 from app.config import settings
+
+log = logging.getLogger(__name__)
+
+RESEND_URL = "https://api.resend.com/emails"
+SUPPORT_REPLY_TO = "support@rootcaller.com"
+
+
+def email_configured() -> bool:
+    """True when a provider key and a sender address are both set."""
+    return bool((settings.RESEND_API_KEY or settings.SENDGRID_API_KEY) and settings.SENDER_EMAIL)
+
+
+def _display_sender() -> str:
+    sender = (settings.SENDER_EMAIL or "").strip()
+    return sender if "<" in sender else f"RootCaller <{sender}>"
+
 
 class EmailService:
     @staticmethod
-    def send_email(to_email: str, subject: str, body: str):
-        message = Mail(
-            from_email=settings.SENDER_EMAIL,
-            to_emails=to_email,
-            subject=subject,
-            html_content=body,
+    def _send_with_resend(to_email: str, subject: str, body: str):
+        response = requests.post(
+            RESEND_URL,
+            headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}", "Content-Type": "application/json"},
+            json={"from": _display_sender(), "to": [to_email], "subject": subject, "html": body,
+                  "reply_to": SUPPORT_REPLY_TO},
+            timeout=15,
         )
-        sg = SendGridAPIClient(settings.SENDGRID_API_KEY)
-        response = sg.send(message)
         return {"status": response.status_code}
 
     @staticmethod
+    def _send_with_sendgrid(to_email: str, subject: str, body: str):
+        from sendgrid import SendGridAPIClient
+        from sendgrid.helpers.mail import Mail
+
+        message = Mail(from_email=settings.SENDER_EMAIL, to_emails=to_email, subject=subject, html_content=body)
+        response = SendGridAPIClient(settings.SENDGRID_API_KEY).send(message)
+        return {"status": response.status_code}
+
+    @staticmethod
+    def send_email(to_email: str, subject: str, body: str):
+        if settings.RESEND_API_KEY:
+            return EmailService._send_with_resend(to_email, subject, body)
+        return EmailService._send_with_sendgrid(to_email, subject, body)
+
+    @staticmethod
     def send_bulk_emails(recipients: list[str], subject: str, body: str):
-        sg = SendGridAPIClient(settings.SENDGRID_API_KEY)
-        messages = []
-        for email in recipients:
-            msg = Mail(
-                from_email=settings.SENDER_EMAIL,
-                to_emails=email,
-                subject=subject,
-                html_content=body,
-            )
-            messages.append(msg)
         results = []
-        for msg in messages:
-            response = sg.send(msg)
-            results.append({"email": msg.to[0].email, "status": response.status_code})
+        for email in recipients:
+            result = EmailService.send_email(email, subject, body)
+            results.append({"email": email, "status": result["status"]})
         return {"sent": results}

@@ -16,7 +16,7 @@ from app.config import settings
 from app.core.deps import get_current_active_user
 from app.core.security import create_access_token, get_password_hash, verify_password, signing_key, token_user_id
 from app.services.customer_onboarding import automated_onboarding_enabled, new_onboarding, next_url
-from app.services.email_service import EmailService
+from app.services.email_service import EmailService, email_configured
 router = APIRouter(tags=["Auth"])
 
 logger = logging.getLogger(__name__)
@@ -106,7 +106,7 @@ def deliver_reset_email(email: str, reset_link: str) -> None:
         # Provider exception text can contain recipient details or reset-token HTML.
         logger.error("Password recovery email delivery failed; check the email provider.")
         return
-    if result.get("status") != 202:
+    if result.get("status") not in (200, 202):
         logger.error("Password recovery email was not accepted by the provider.")
 
 
@@ -122,11 +122,11 @@ async def forgot_password(
     signing_key()
     base_url = settings.APP_BASE_URL.rstrip("/")
     parsed = urlparse(base_url)
-    if (not settings.SENDGRID_API_KEY or not settings.SENDER_EMAIL
+    if (not email_configured()
             or parsed.scheme != "https" or not parsed.hostname
             or parsed.username or parsed.password or parsed.path
             or parsed.query or parsed.fragment):
-        logger.error("Password recovery is unavailable: configure SendGrid, sender, and an HTTPS APP_BASE_URL origin.")
+        logger.error("Password recovery is unavailable: configure an email provider key, sender, and an HTTPS APP_BASE_URL origin.")
         raise HTTPException(status_code=503, detail="Password recovery is temporarily unavailable. Please contact support.")
 
     user = db.query(User).filter(User.email == data.email).first()

@@ -2,7 +2,8 @@ import os
 import logging
 import re
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from app.services.telnyx_signature import require_telnyx_signature
 from app.services.client_config import get_client_config
 import httpx
 
@@ -42,14 +43,8 @@ DRY_RUN = (
     or os.getenv("ROOTCALL_DRY_RUN", "").strip()
 ) == "1"
 
-# Telnyx webhook signature verification (optional but recommended)
-TELNYX_PUBLIC_KEY = os.getenv("TELNYX_PUBLIC_KEY", "").strip()
-
-def verify_telnyx_signature(request: Request, body: bytes):
-    """Verify Telnyx webhook signature - currently disabled for testing"""
-    # TODO: Implement signature verification for production
-    # For now, we'll allow all requests for testing
-    return True
+# Signature checking lives in app.services.telnyx_signature and is applied to the
+# webhook route below as a dependency (enforced once TELNYX_PUBLIC_KEY is set).
 
 
 async def telnyx_gather_speak(ccid: str, text: str):
@@ -185,7 +180,7 @@ async def telnyx_hangup(ccid: str):
         except Exception as e:
             log.error("Hangup error: %s", e)
 
-@router.post("/webhook", status_code=200)
+@router.post("/webhook", status_code=200, dependencies=[Depends(require_telnyx_signature)])
 async def screen_call(request: Request):
     """
     Main RootCall screening webhook - NO AUTHENTICATION REQUIRED
@@ -204,11 +199,6 @@ async def screen_call(request: Request):
     except Exception as e:
         log.error("[WEBHOOK] Failed to parse body: %s", e)
         return {"error": "Invalid JSON", "status": "error"}
-    
-    # Optional: Verify Telnyx signature (disabled for testing)
-    # if not verify_telnyx_signature(request, raw_body):
-    #     log.warning("[WEBHOOK] Signature verification failed")
-    #     return {"error": "Invalid signature", "status": "unauthorized"}
     
     data = body.get("data", {})
     evt = data.get("event_type", "")

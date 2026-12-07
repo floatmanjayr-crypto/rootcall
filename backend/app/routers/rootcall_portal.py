@@ -2,7 +2,7 @@
 """
 RootCall Client Portal API Routes - SECURE VERSION WITH TELNYX + RETELL
 """
-from app.services import rate_limit, number_search
+from app.services import rate_limit, number_search, contact_import
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
@@ -91,6 +91,10 @@ class ConfigUpdate(BaseModel):
 class TrustedContactAdd(BaseModel):
     phone_number: str
     name: Optional[str] = None
+
+class TrustedContactBulk(BaseModel):
+    text: Optional[str] = None  # contents of a .vcf / .csv file, or pasted lines
+    contacts: Optional[List[TrustedContactAdd]] = None  # e.g. from the phone's contact picker
 
 class ProvisionRequest(BaseModel):
     phone_number: Optional[str] = None  # NEW: specific number to provision
@@ -487,8 +491,8 @@ async def add_trusted_contact(
     if len(name) > 100:
         raise HTTPException(status_code=422, detail="Contact names must be 100 characters or fewer.")
     if normalized not in (config.trusted_contacts or []):
-        if len(config.trusted_contacts or []) >= 100:
-            raise HTTPException(status_code=422, detail="You can save up to 100 trusted contacts.")
+        if len(config.trusted_contacts or []) >= TRUSTED_CONTACT_LIMIT:
+            raise HTTPException(status_code=422, detail=f"You can save up to {TRUSTED_CONTACT_LIMIT} trusted contacts.")
         config.trusted_contacts = [*(config.trusted_contacts or []), normalized]
     saved = db.query(TrustedContact).filter(
         TrustedContact.rootcall_config_id == config.id,
@@ -503,6 +507,81 @@ async def add_trusted_contact(
     db.commit()
     
     return {"success": True}
+
+
+TRUSTED_CONTACT_LIMIT = 500
+
+
+@router.post("/api/rootcall/trusted-contacts/{client_id}/bulk")
+async def add_trusted_contacts_bulk(
+    client_id: int,
+    payload: TrustedContactBulk,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Add many trusted contacts at once from a contact file, pasted list or picker - AUTHENTICATED"""
+    if current_user.id != client_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot modify other user's contacts")
+    rate_limit.enforce("contacts-bulk", f"user:{current_user.id}", 20, 3600)
+
+    pairs = []
+    if payload.text:
+        pairs.extend(contact_import.parse_contacts(payload.text))
+    for item in (payload.contacts or [])[:5000]:
+        pairs.append(((item.name or ""), item.phone_number))
+    if not pairs:
+        raise HTTPException(status_code=422, detail="We couldn't find any phone numbers in that. Use a contacts file (.vcf or .csv) or one contact per line.")
+
+    phone = db.query(PhoneNumber).filter(PhoneNumber.user_id == client_id).first()
+    if not phone:
+        raise HTTPException(status_code=404, detail="No phone number")
+    config = db.query(RootCallConfig).filter(
+        RootCallConfig.phone_number_id == phone.id
+    ).with_for_update().first()
+    if not config:
+        raise HTTPException(status_code=404, detail="No config")
+
+    own_numbers = {phone.phone_number, normalize_caller(config.client_cell or "")}
+    saved_numbers = list(config.trusted_contacts or [])
+    saved_set = set(saved_numbers)
+    rows = {t.phone_number: t for t in db.query(TrustedContact).filter(
+        TrustedContact.rootcall_config_id == config.id).order_by(TrustedContact.id)}
+    seen, added, updated, invalid, own, over_limit = set(), 0, 0, 0, 0, 0
+    for raw_name, raw_phone in pairs:
+        normalized = normalize_caller(raw_phone or "")
+        if not normalized:
+            invalid += 1
+            continue
+        if normalized in own_numbers:
+            own += 1
+            continue
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        name = (raw_name or "").strip()[:100]
+        if normalized not in saved_set:
+            if len(saved_numbers) >= TRUSTED_CONTACT_LIMIT:
+                over_limit += 1
+                continue
+            saved_numbers.append(normalized)
+            saved_set.add(normalized)
+            added += 1
+        else:
+            updated += 1
+        row = rows.get(normalized)
+        if row:
+            if name:
+                row.name = name
+            row.is_active = True
+        else:
+            db.add(TrustedContact(rootcall_config_id=config.id, phone_number=normalized, name=name))
+    config.trusted_contacts = saved_numbers
+    db.commit()
+    return {
+        "success": True, "added": added, "already_saved": updated, "invalid": invalid,
+        "own_numbers": own, "over_limit": over_limit, "total": len(saved_numbers),
+        "limit": TRUSTED_CONTACT_LIMIT,
+    }
 
 
 @router.delete("/api/rootcall/trusted-contacts/{client_id}/{phone_number}")

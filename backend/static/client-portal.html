@@ -1662,6 +1662,37 @@
                         <div id="contacts-list"></div>
                     </div>
                 </div>
+
+                <div class="card" id="bulk-contacts-card" style="margin-top: 1.5rem;">
+                    <h3 class="card-title">
+                        <i class="fas fa-address-book"></i> Add many contacts at once
+                    </h3>
+                    <p class="field-hint" style="margin-top:0">Import your address book so family, friends and your doctor ring straight through. Up to 500 contacts. Numbers already saved are skipped.</p>
+                    <div style="display: flex; flex-direction: column; gap: 1rem;">
+                        <div>
+                            <label class="field-label" for="bulk-contacts-file">Contacts file <span style="font-weight:500;color:var(--muted)">(.vcf or .csv)</span></label>
+                            <input type="file" id="bulk-contacts-file" accept=".vcf,.csv,.txt,text/vcard,text/csv,text/plain" />
+                        </div>
+                        <div>
+                            <label class="field-label" for="bulk-contacts-text">Or paste a list, one contact per line</label>
+                            <textarea id="bulk-contacts-text" rows="5" placeholder="Mom 407 555 0100&#10;Dr. Patel, (407) 555-0101" style="width:100%"></textarea>
+                        </div>
+                        <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+                            <button type="button" onclick="importContacts()" class="btn btn-primary" style="justify-content:center;">
+                                <i class="fas fa-file-import" aria-hidden="true"></i> Import contacts
+                            </button>
+                            <button type="button" id="pick-contacts-btn" onclick="pickContacts()" class="btn btn-outline" hidden>
+                                <i class="fas fa-mobile-alt" aria-hidden="true"></i> Choose from my phone
+                            </button>
+                        </div>
+                        <p id="bulk-contacts-result" role="status" class="field-hint"></p>
+                        <details>
+                            <summary>How do I get a contacts file?</summary>
+                            <p class="field-hint"><strong>iPhone:</strong> sign in at icloud.com/contacts, press Ctrl/Cmd+A to select all, click the gear, then Export vCard.<br>
+                            <strong>Android or Gmail:</strong> open contacts.google.com, choose Export, pick "vCard" or "Google CSV".</p>
+                        </details>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -2926,6 +2957,66 @@
                 return `+1 (${cleaned.slice(0, 3)}) ${cleaned.slice(3, 6)}-${cleaned.slice(6)}`;
             }
             return phone;
+        }
+
+        const CONTACT_PICKER = Boolean(navigator.contacts && navigator.contacts.select);
+        if (CONTACT_PICKER) document.getElementById('pick-contacts-btn').hidden = false;
+
+        function describeImport(r) {
+            const parts = [];
+            parts.push(r.added + ' added');
+            if (r.already_saved) parts.push(r.already_saved + ' already saved');
+            if (r.invalid) parts.push(r.invalid + ' skipped (not a valid US/international number)');
+            if (r.own_numbers) parts.push(r.own_numbers + ' skipped (your own numbers)');
+            if (r.over_limit) parts.push(r.over_limit + ' not added (limit of ' + r.limit + ' reached)');
+            return parts.join(', ') + '. You now have ' + r.total + ' trusted contacts.';
+        }
+
+        async function sendBulkContacts(body) {
+            const out = document.getElementById('bulk-contacts-result');
+            try {
+                showLoading(true);
+                const response = await authFetch(`${API}/api/rootcall/trusted-contacts/${CLIENT_ID}/bulk`, {
+                    method: 'POST',
+                    body: JSON.stringify(body)
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.detail || 'Import failed');
+                out.textContent = describeImport(data);
+                showToast('Contacts imported', 'success');
+                document.getElementById('bulk-contacts-text').value = '';
+                document.getElementById('bulk-contacts-file').value = '';
+                await loadData();
+                if (!document.getElementById('connect-trusted-routing').hidden) await connectTrustedRouting(true);
+            } catch (err) {
+                out.textContent = '';
+                showToast('Could not import contacts: ' + err.message, 'error');
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        async function importContacts() {
+            const file = document.getElementById('bulk-contacts-file').files[0];
+            let text = document.getElementById('bulk-contacts-text').value;
+            if (file) {
+                if (file.size > 2000000) { showToast('That file is too large. Export only your contacts and try again.', 'error'); return; }
+                text = await file.text();
+            }
+            if (!text.trim()) { showToast('Choose a contacts file or paste a list first', 'error'); return; }
+            await sendBulkContacts({ text });
+        }
+
+        async function pickContacts() {
+            try {
+                const picked = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+                const contacts = [];
+                picked.forEach(c => (c.tel || []).forEach(t => contacts.push({ name: (c.name && c.name[0]) || '', phone_number: t })));
+                if (!contacts.length) { showToast('No phone numbers were selected', 'error'); return; }
+                await sendBulkContacts({ contacts });
+            } catch (err) {
+                if (err && err.name !== 'AbortError') showToast('Could not open your contacts', 'error');
+            }
         }
 
         async function addContact() {

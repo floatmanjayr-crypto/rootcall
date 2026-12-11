@@ -11,6 +11,11 @@ from datetime import datetime
 from app.database import Base
 
 
+MODE_NOTIFY = "screen_and_notify"
+MODE_TRANSFER = "screen_and_transfer"
+CALL_HANDLING_MODES = (MODE_NOTIFY, MODE_TRANSFER)
+
+
 class RootCallConfig(Base):
     """RootCall screening configuration for a phone number"""
     __tablename__ = "rootcall_configs"
@@ -40,6 +45,19 @@ class RootCallConfig(Base):
     sms_alerts_enabled = Column(Boolean, default=True)
     alert_on_spam = Column(Boolean, default=True)
     alert_on_unknown = Column(Boolean, default=False)
+    email_alerts_enabled = Column(Boolean, nullable=False, default=True, server_default="1")
+    # Lock-screen privacy: when true, texts say a call was screened without naming the caller.
+    sms_hide_details = Column(Boolean, nullable=False, default=True, server_default="1")
+
+    # What the AI does with a caller who passes screening:
+    #   screen_and_notify   - takes a message, ends the call, texts/emails the customer (default)
+    #   screen_and_transfer - connects the caller to the customer's phone
+    # Saved trusted contacts are connected in either mode.
+    # Paid add-on: a second phone (never the protected one) that screened callers may be connected to.
+    transfer_number = Column(String, nullable=True)
+    live_transfer_enabled = Column(Boolean, nullable=False, default=False, server_default="0")
+    call_handling_mode = Column(String, nullable=False, default="screen_and_notify",
+                                server_default="screen_and_notify")
     
     # Screening settings
     auto_block_spam = Column(Boolean, default=True)

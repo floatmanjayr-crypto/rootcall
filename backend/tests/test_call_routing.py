@@ -70,7 +70,7 @@ class CallRoutingTest(unittest.TestCase):
     def test_failed_transfer_configuration_does_not_save_forwarding_number(self):
         with patch.object(rootcall_portal, "RetellService") as service, \
                 patch.object(rootcall_portal, "TelnyxService") as telnyx:
-            service.return_value.set_forwarding_number.side_effect = RuntimeError("Provider rejected")
+            telnyx.return_value.ensure_outbound_voice_profile.side_effect = RuntimeError("Provider rejected")
             response = self.client.patch("/api/rootcall/config/1", json={
                 "client_cell": "+12025550103",
             })
@@ -79,13 +79,13 @@ class CallRoutingTest(unittest.TestCase):
         self.assertEqual(self.config.client_cell, "+12025550102")
         telnyx.return_value.ensure_outbound_voice_profile.assert_called_once_with("connection-test")
 
-    def test_saving_a_number_writes_it_into_the_agent_transfer_function(self):
+    def test_saving_a_number_prepares_trusted_calls_without_adding_a_transfer_function(self):
         with patch.object(rootcall_portal, "RetellService") as retell, \
                 patch.object(rootcall_portal, "TelnyxService") as telnyx:
             telnyx.return_value.trunk_username.return_value = "existinglogin"
             response = self.client.patch("/api/rootcall/config/1", json={"client_cell": "+12025550103"})
         self.assertEqual(response.status_code, 200, response.text)
-        retell.return_value.set_forwarding_number.assert_called_once_with("agent-test", "+12025550103")
+        retell.return_value.set_forwarding_number.assert_not_called()  # notify mode: no transfer function
         number, url = retell.return_value.ensure_inbound_webhook.call_args.args
         self.assertEqual(number, "+12025550100")
         self.assertTrue(url.endswith("/retell/rootcall-inbound"))
@@ -161,7 +161,7 @@ class CallRoutingTest(unittest.TestCase):
         with patch.object(rootcall_portal, "RetellService") as retell:
             response = self.client.post("/api/rootcall/sync-agent-identity/1")
         self.assertEqual(response.status_code, 200)
-        retell.return_value.update_screening_identity.assert_called_once_with("agent-test", "Jordan Example")
+        retell.return_value.update_screening_identity.assert_called_once_with("agent-test", "Jordan Example", can_transfer=False)
         self.db.expire_all()
         self.assertEqual(self.config.client_name, "Jordan Example")
 

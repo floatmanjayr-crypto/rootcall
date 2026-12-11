@@ -574,7 +574,7 @@ class OnboardingTest(unittest.TestCase):
             "RootCall-1", "llm-test", voice_id="voice-test", publish=False,
         )
         self.retell.configure_transfer_tool.assert_called_once_with(
-            "agent-test", "+12025550123", custom_sip_headers={"X-Telnyx-Username": "testrootcall1"},
+            "agent-test", None, custom_sip_headers={"X-Telnyx-Username": "testrootcall1"},
         )
         self.retell.configure_call_webhook.assert_called_once_with(
             "agent-test", "https://rootcall.example/retell/webhook",

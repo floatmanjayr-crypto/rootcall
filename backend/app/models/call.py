@@ -44,6 +44,9 @@ class Call(Base):
 
 # === RootCall screening fields - ADD THESE ===
     
+    # Set once the customer has been told about this call (alert text/email), so retries do not repeat it
+    owner_notified_at = Column(DateTime, nullable=True)
+
     # Screening results
     is_trusted = Column(Boolean, default=False)  # Was caller on whitelist?
     is_spam = Column(Boolean, default=False)  # Was call blocked as spam?

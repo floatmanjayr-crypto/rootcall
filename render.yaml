@@ -16,6 +16,8 @@ services:
         generateValue: true
       - key: TELNYX_API_KEY
         sync: false
+      - key: TELNYX_PUBLIC_KEY
+        sync: false
       - key: RETELL_API_KEY
         sync: false
       - key: OPENAI_API_KEY

@@ -249,7 +249,7 @@ class RetellPublishingTest(unittest.TestCase):
         with patch.object(self.service, "_get", side_effect=[agent, {"general_tools": [tool]}]), \
                 patch.object(self.service, "configure_transfer_tool") as configure:
             self.assertTrue(self.service.set_forwarding_number("agent-1", "+12025550102"))
-        configure.assert_called_once_with("agent-1", "+12025550102")
+        configure.assert_called_once_with("agent-1", "+12025550102", custom_sip_headers=None)
 
     def test_ensure_inbound_webhook_only_changes_a_different_url(self):
         url = "https://app.example/retell/rootcall-inbound"

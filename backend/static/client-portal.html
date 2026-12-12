@@ -6,6 +6,10 @@
     <meta name="theme-color" content="#0d3d2f">
     <meta name="robots" content="noindex">
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="RootCaller">
     <link rel="stylesheet" href="/static/rootcall.css">
     <title>RootCaller - AI Scam Screening Dashboard</title>
     <link rel="stylesheet" href="/static/live-calls.css">
@@ -1662,6 +1666,37 @@
                         <div id="contacts-list"></div>
                     </div>
                 </div>
+
+                <div class="card" id="bulk-contacts-card" style="margin-top: 1.5rem;">
+                    <h3 class="card-title">
+                        <i class="fas fa-address-book"></i> Add many contacts at once
+                    </h3>
+                    <p class="field-hint" style="margin-top:0">Import your address book so family, friends and your doctor ring straight through. Up to 500 contacts. Numbers already saved are skipped.</p>
+                    <div style="display: flex; flex-direction: column; gap: 1rem;">
+                        <div>
+                            <label class="field-label" for="bulk-contacts-file">Contacts file <span style="font-weight:500;color:var(--muted)">(.vcf or .csv)</span></label>
+                            <input type="file" id="bulk-contacts-file" accept=".vcf,.csv,.txt,text/vcard,text/csv,text/plain" />
+                        </div>
+                        <div>
+                            <label class="field-label" for="bulk-contacts-text">Or paste a list, one contact per line</label>
+                            <textarea id="bulk-contacts-text" rows="5" placeholder="Mom 407 555 0100&#10;Dr. Patel, (407) 555-0101" style="width:100%"></textarea>
+                        </div>
+                        <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+                            <button type="button" onclick="importContacts()" class="btn btn-primary" style="justify-content:center;">
+                                <i class="fas fa-file-import" aria-hidden="true"></i> Import contacts
+                            </button>
+                            <button type="button" id="pick-contacts-btn" onclick="pickContacts()" class="btn btn-outline" hidden>
+                                <i class="fas fa-mobile-alt" aria-hidden="true"></i> Choose from my phone
+                            </button>
+                        </div>
+                        <p id="bulk-contacts-result" role="status" class="field-hint"></p>
+                        <details>
+                            <summary>How do I get a contacts file?</summary>
+                            <p class="field-hint"><strong>iPhone:</strong> sign in at icloud.com/contacts, press Ctrl/Cmd+A to select all, click the gear, then Export vCard.<br>
+                            <strong>Android or Gmail:</strong> open contacts.google.com, choose Export, pick "vCard" or "Google CSV".</p>
+                        </details>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -1754,7 +1789,7 @@
                                         <i class="fas fa-save"></i> Save
                                     </button>
                                 </div>
-                                <p class="field-hint">Calls that pass screening, and calls from your trusted contacts, ring this phone.</p>
+                                <p class="field-hint">Calls from your trusted contacts ring this phone. Alerts about other calls are sent here by text.</p>
                             </div>
 
                             <label class="switch-row">
@@ -1787,6 +1822,69 @@
                                     <span>AI automatically blocks confirmed scams</span>
                                 </span>
                                 <input type="checkbox" id="auto-block-spam" onchange="saveSettings()" />
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="card" id="push-card">
+                        <h3 class="card-title">
+                            <i class="fas fa-bell"></i> Phone notifications
+                        </h3>
+                        <p class="field-hint" style="margin-top:0">Get a notification on this device when RootCaller screens a call. It's free and works without an app.</p>
+                        <p id="push-status" role="status" class="field-hint"></p>
+                        <div id="push-ios" class="field-hint" hidden>
+                            <strong>On iPhone:</strong> tap the Share button in Safari, choose <em>Add to Home Screen</em>, then open RootCaller from your Home Screen and come back to this page.
+                        </div>
+                        <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+                            <button type="button" id="push-on" class="btn btn-primary" onclick="enablePush()" hidden>Turn on notifications</button>
+                            <button type="button" id="push-test" class="btn btn-outline" onclick="testPush()" hidden>Send a test</button>
+                            <button type="button" id="push-off" class="btn btn-outline" onclick="disablePush()" hidden>Turn off on this device</button>
+                        </div>
+                    </div>
+
+                    <div class="card" id="call-handling-card">
+                        <h3 class="card-title">
+                            <i class="fas fa-route"></i> How RootCaller handles calls
+                        </h3>
+                        <fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:1rem;">
+                            <legend class="field-label">When a caller passes screening</legend>
+                            <label class="switch-row" style="align-items:flex-start;">
+                                <span class="switch-text">
+                                    <strong>Take a message and notify me</strong>
+                                    <span>RootCaller answers, screens the caller and sends you a text and an email with who called and why. You decide whether to call back. Trusted contacts still ring straight through.</span>
+                                </span>
+                                <input type="radio" name="call-handling" id="mode-notify" value="screen_and_notify" onchange="syncHandlingUI()" />
+                            </label>
+                            <label class="switch-row" style="align-items:flex-start;">
+                                <span class="switch-text">
+                                    <strong>Also connect callers who pass screening</strong>
+                                    <span>Paid add-on. Passing callers are connected to a secondary phone. A convincing scammer can pass screening, so this is off by default.</span>
+                                    <span id="transfer-addon-note" class="field-hint" hidden>Live transfer is not on your plan yet. <a href="/static/support.html">Ask us to add it</a>.</span>
+                                </span>
+                                <input type="radio" name="call-handling" id="mode-transfer" value="screen_and_transfer" onchange="syncHandlingUI()" />
+                            </label>
+                        </fieldset>
+                        <div id="secondary-wrap" hidden style="margin-top:1rem;">
+                            <label class="field-label" for="secondary-number">Secondary phone number</label>
+                            <input type="tel" id="secondary-number" placeholder="(407) 555-0100" autocomplete="off" />
+                            <p class="field-hint">Use a different phone from the one you normally carry for these calls. It cannot be your own number or your Shield number, so calls never loop.</p>
+                        </div>
+                        <button type="button" class="btn btn-primary" style="margin-top:1rem;" onclick="saveCallHandling()">Save call handling</button>
+
+                        <div style="margin-top:1.5rem;display:flex;flex-direction:column;gap:1rem;">
+                            <label class="switch-row">
+                                <span class="switch-text">
+                                    <strong>Email alerts</strong>
+                                    <span>Email me a summary of each screened call</span>
+                                </span>
+                                <input type="checkbox" id="email-alerts" onchange="saveAlertPrivacy()" />
+                            </label>
+                            <label class="switch-row">
+                                <span class="switch-text">
+                                    <strong>Keep text alerts private</strong>
+                                    <span>Texts say a call was screened without showing who called, so nothing sensitive appears on your lock screen</span>
+                                </span>
+                                <input type="checkbox" id="hide-sms-details" onchange="saveAlertPrivacy()" />
                             </label>
                         </div>
                     </div>
@@ -2504,6 +2602,14 @@
                     document.getElementById('alert-spam').checked = config.alert_on_spam || false;
                     document.getElementById('alert-unknown').checked = config.alert_on_unknown || false;
                     document.getElementById('auto-block-spam').checked = config.auto_block_spam || false;
+                    document.getElementById('mode-' + (config.call_handling_mode === 'screen_and_transfer' ? 'transfer' : 'notify')).checked = true;
+                    document.getElementById('mode-transfer').disabled = !config.live_transfer_available;
+                    document.getElementById('transfer-addon-note').hidden = Boolean(config.live_transfer_available);
+                    document.getElementById('secondary-number').value = config.transfer_number || '';
+                    document.getElementById('email-alerts').checked = config.email_alerts_enabled !== false;
+                    document.getElementById('hide-sms-details').checked = config.sms_hide_details !== false;
+                    syncHandlingUI();
+                    refreshPushCard();
                     CURRENT_VOICE_ID = config.voice_id || '11labs-Adrian';
                     const list = document.getElementById('contacts-list');
                     if (config.trusted_contacts && config.trusted_contacts.length > 0) {
@@ -2928,6 +3034,66 @@
             return phone;
         }
 
+        const CONTACT_PICKER = Boolean(navigator.contacts && navigator.contacts.select);
+        if (CONTACT_PICKER) document.getElementById('pick-contacts-btn').hidden = false;
+
+        function describeImport(r) {
+            const parts = [];
+            parts.push(r.added + ' added');
+            if (r.already_saved) parts.push(r.already_saved + ' already saved');
+            if (r.invalid) parts.push(r.invalid + ' skipped (not a valid US/international number)');
+            if (r.own_numbers) parts.push(r.own_numbers + ' skipped (your own numbers)');
+            if (r.over_limit) parts.push(r.over_limit + ' not added (limit of ' + r.limit + ' reached)');
+            return parts.join(', ') + '. You now have ' + r.total + ' trusted contacts.';
+        }
+
+        async function sendBulkContacts(body) {
+            const out = document.getElementById('bulk-contacts-result');
+            try {
+                showLoading(true);
+                const response = await authFetch(`${API}/api/rootcall/trusted-contacts/${CLIENT_ID}/bulk`, {
+                    method: 'POST',
+                    body: JSON.stringify(body)
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.detail || 'Import failed');
+                out.textContent = describeImport(data);
+                showToast('Contacts imported', 'success');
+                document.getElementById('bulk-contacts-text').value = '';
+                document.getElementById('bulk-contacts-file').value = '';
+                await loadData();
+                if (!document.getElementById('connect-trusted-routing').hidden) await connectTrustedRouting(true);
+            } catch (err) {
+                out.textContent = '';
+                showToast('Could not import contacts: ' + err.message, 'error');
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        async function importContacts() {
+            const file = document.getElementById('bulk-contacts-file').files[0];
+            let text = document.getElementById('bulk-contacts-text').value;
+            if (file) {
+                if (file.size > 2000000) { showToast('That file is too large. Export only your contacts and try again.', 'error'); return; }
+                text = await file.text();
+            }
+            if (!text.trim()) { showToast('Choose a contacts file or paste a list first', 'error'); return; }
+            await sendBulkContacts({ text });
+        }
+
+        async function pickContacts() {
+            try {
+                const picked = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+                const contacts = [];
+                picked.forEach(c => (c.tel || []).forEach(t => contacts.push({ name: (c.name && c.name[0]) || '', phone_number: t })));
+                if (!contacts.length) { showToast('No phone numbers were selected', 'error'); return; }
+                await sendBulkContacts({ contacts });
+            } catch (err) {
+                if (err && err.name !== 'AbortError') showToast('Could not open your contacts', 'error');
+            }
+        }
+
         async function addContact() {
             const phone = normalizePhone(document.getElementById('new-contact').value);
             const name = document.getElementById('new-contact-name').value.trim();
@@ -3170,6 +3336,156 @@
             } finally {
                 showLoading(false);
             }
+        }
+
+        const PUSH = { key: '', ready: false };
+
+        function pushBase64ToBytes(value) {
+            const padded = (value + '='.repeat((4 - value.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+            return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
+        }
+
+        function pushSupported() {
+            return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+        }
+
+        async function refreshPushCard() {
+            const status = document.getElementById('push-status');
+            const show = (id, on) => { document.getElementById(id).hidden = !on; };
+            show('push-on', false); show('push-test', false); show('push-off', false); show('push-ios', false);
+            const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+            const installed = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+            if (!pushSupported()) {
+                if (iphone && !installed) {
+                    status.textContent = 'Notifications on iPhone need RootCaller on your Home Screen first.';
+                    show('push-ios', true);
+                } else {
+                    status.textContent = 'This browser does not support notifications. Try Chrome, Edge, Firefox or Safari on iPhone with RootCaller added to the Home Screen.';
+                }
+                return;
+            }
+            let cfg;
+            try {
+                const response = await authFetch(`${API}/api/push/config`);
+                cfg = await response.json();
+            } catch (err) {
+                status.textContent = 'Could not check notification settings. Refresh the page to try again.';
+                return;
+            }
+            if (!cfg.enabled) { status.textContent = 'Phone notifications are not available yet. Text and email alerts still work.'; return; }
+            PUSH.key = cfg.public_key; PUSH.ready = true;
+            if (Notification.permission === 'denied') {
+                status.textContent = 'Notifications are blocked for this site. Allow them in your browser or phone settings, then come back.';
+                return;
+            }
+            const registration = await navigator.serviceWorker.getRegistration('/');
+            const subscription = registration && await registration.pushManager.getSubscription();
+            if (subscription && Notification.permission === 'granted') {
+                status.textContent = 'Notifications are on for this device.';
+                show('push-test', true); show('push-off', true);
+            } else {
+                status.textContent = 'Notifications are off for this device.';
+                show('push-on', true);
+            }
+        }
+
+        async function enablePush() {
+            try {
+                showLoading(true);
+                const registration = await navigator.serviceWorker.register('/sw.js');
+                await navigator.serviceWorker.ready;
+                const permission = await Notification.requestPermission();
+                if (permission !== 'granted') { showToast('Notifications were not allowed', 'error'); return; }
+                const subscription = await registration.pushManager.subscribe({
+                    userVisibleOnly: true, applicationServerKey: pushBase64ToBytes(PUSH.key)
+                });
+                const data = subscription.toJSON();
+                const response = await authFetch(`${API}/api/push/subscribe`, {
+                    method: 'POST',
+                    body: JSON.stringify({ endpoint: data.endpoint, keys: data.keys, user_agent: navigator.userAgent.slice(0, 300) })
+                });
+                if (!response.ok) {
+                    const error = await response.json().catch(() => ({}));
+                    await subscription.unsubscribe();
+                    throw new Error(error.detail || 'Could not turn on notifications');
+                }
+                showToast('Notifications are on', 'success');
+            } catch (err) {
+                showToast('Error: ' + err.message, 'error');
+            } finally {
+                showLoading(false);
+                await refreshPushCard();
+            }
+        }
+
+        async function testPush() {
+            try {
+                const response = await authFetch(`${API}/api/push/test`, { method: 'POST' });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.detail || 'Could not send a test');
+                showToast('Test sent. It should arrive in a few seconds.', 'success');
+            } catch (err) {
+                showToast('Error: ' + err.message, 'error');
+            }
+        }
+
+        async function disablePush() {
+            try {
+                const registration = await navigator.serviceWorker.getRegistration('/');
+                const subscription = registration && await registration.pushManager.getSubscription();
+                if (subscription) {
+                    await authFetch(`${API}/api/push/unsubscribe`, {
+                        method: 'POST', body: JSON.stringify({ endpoint: subscription.endpoint })
+                    });
+                    await subscription.unsubscribe();
+                }
+                showToast('Notifications are off for this device', 'success');
+            } catch (err) {
+                showToast('Error: ' + err.message, 'error');
+            }
+            await refreshPushCard();
+        }
+
+        function syncHandlingUI() {
+            document.getElementById('secondary-wrap').hidden = !document.getElementById('mode-transfer').checked;
+        }
+
+        async function patchConfig(body, success) {
+            try {
+                const response = await authFetch(`${API}/api/rootcall/config/${CLIENT_ID}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(body)
+                });
+                if (!response.ok) {
+                    const error = await response.json().catch(() => ({}));
+                    throw new Error(error.detail || 'Could not save');
+                }
+                showToast(success, 'success');
+                return true;
+            } catch (err) {
+                showToast('Error: ' + err.message, 'error');
+                return false;
+            }
+        }
+
+        async function saveCallHandling() {
+            const transfer = document.getElementById('mode-transfer').checked;
+            const body = { call_handling_mode: transfer ? 'screen_and_transfer' : 'screen_and_notify' };
+            if (transfer) body.transfer_number = document.getElementById('secondary-number').value.trim();
+            showLoading(true);
+            try {
+                // Reload only after a successful save, so a rejected choice and number stay on screen to fix.
+                if (await patchConfig(body, 'Call handling saved')) await loadData();
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        async function saveAlertPrivacy() {
+            await patchConfig({
+                email_alerts_enabled: document.getElementById('email-alerts').checked,
+                sms_hide_details: document.getElementById('hide-sms-details').checked
+            }, 'Alert settings saved');
         }
 
         async function saveSettings() {

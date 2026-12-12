@@ -2,7 +2,7 @@
 """
 RootCall Client Portal API Routes - SECURE VERSION WITH TELNYX + RETELL
 """
-from app.services import rate_limit, number_search
+from app.services import rate_limit, number_search, contact_import
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
@@ -24,7 +24,9 @@ from app.database import get_db
 # Models
 from app.models.user import User
 from app.models.phone_number import PhoneNumber
-from app.models.rootcall_config import RootCallConfig, TrustedContact
+from app.models.rootcall_config import (
+    RootCallConfig, TrustedContact, CALL_HANDLING_MODES, MODE_NOTIFY, MODE_TRANSFER,
+)
 from app.models.onboarding import CustomerOnboarding
 from app.config import settings
 from app.services.customer_onboarding import automated_onboarding_enabled, telnyx_sip_login
@@ -87,10 +89,19 @@ class ConfigUpdate(BaseModel):
     auto_block_spam: Optional[bool] = None
     voice_id: Optional[str] = None
     full_name: Optional[str] = None
+    call_handling_mode: Optional[str] = None
+    transfer_number: Optional[str] = None
+    email_alerts_enabled: Optional[bool] = None
+    push_alerts_enabled: Optional[bool] = None
+    sms_hide_details: Optional[bool] = None
 
 class TrustedContactAdd(BaseModel):
     phone_number: str
     name: Optional[str] = None
+
+class TrustedContactBulk(BaseModel):
+    text: Optional[str] = None  # contents of a .vcf / .csv file, or pasted lines
+    contacts: Optional[List[TrustedContactAdd]] = None  # e.g. from the phone's contact picker
 
 class ProvisionRequest(BaseModel):
     phone_number: Optional[str] = None  # NEW: specific number to provision
@@ -178,6 +189,12 @@ async def get_config(
         "alert_on_spam": config.alert_on_spam,
         "alert_on_unknown": config.alert_on_unknown,
         "auto_block_spam": config.auto_block_spam,
+        "call_handling_mode": config.call_handling_mode or MODE_NOTIFY,
+        "transfer_number": config.transfer_number or "",
+        "live_transfer_available": bool(config.live_transfer_enabled or user_is_billing_exempt(current_user)),
+        "email_alerts_enabled": config.email_alerts_enabled is not False,
+        "push_alerts_enabled": config.push_alerts_enabled is not False,
+        "sms_hide_details": config.sms_hide_details is not False,
         "trusted_routing_enabled": config.trusted_routing_enabled,
         "line_configured": bool(
             phone.is_active and config.is_active and config.retell_agent_id
@@ -254,7 +271,9 @@ async def sync_agent_identity(
 
     try:
         retell = RetellService()
-        retell.update_screening_identity(config.retell_agent_id, owner_name)
+        retell.update_screening_identity(
+            config.retell_agent_id, owner_name,
+            can_transfer=(config.call_handling_mode == MODE_TRANSFER))
         config.client_name = owner_name
         db.commit()
     except Exception as exc:
@@ -266,6 +285,42 @@ async def sync_agent_identity(
         ) from exc
 
     return {"success": True, "message": "Protected account identity rules synchronized."}
+
+
+def user_is_billing_exempt(user: User) -> bool:
+    exempt = {e.strip().lower() for e in os.getenv("BILLING_EXEMPT_EMAILS", "").split(",") if e.strip()}
+    return (user.email or "").lower() in exempt
+
+
+def prepare_outbound_calling(db: Session, phone: PhoneNumber, current_user: User) -> Optional[str]:
+    """Make sure the customer's Telnyx trunk can place transfers. Returns the trunk's SIP login."""
+    if not phone.telnyx_connection_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This RootCaller number is missing its Telnyx SIP connection link. Contact support before enabling transfers."
+        )
+    try:
+        telnyx = TelnyxService()
+        login = telnyx.trunk_username(phone.telnyx_connection_id)
+        if not login:
+            # Older trunks have no SIP login on Telnyx and Retell holds a password we
+            # never stored. Set one known login on both sides (Retell first).
+            sip_user, sip_pass = telnyx_sip_login(current_user.id)
+            RetellService().update_phone_number(
+                phone.phone_number, auth_username=sip_user, auth_password=sip_pass
+            )
+            telnyx.set_trunk_credentials(phone.telnyx_connection_id, sip_user, sip_pass)
+            login = sip_user
+            log.info("Repaired SIP login for trunk %s", phone.telnyx_connection_id)
+        telnyx.ensure_outbound_voice_profile(phone.telnyx_connection_id)
+        return login
+    except (RuntimeError, ValueError, requests.RequestException) as exc:
+        db.rollback()
+        log.exception("Failed to ensure Telnyx outbound profile for user %s", current_user.id)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Your transfer number was not saved because Telnyx outbound calling is not configured. Please try again or contact support."
+        ) from exc
 
 
 @router.patch("/api/rootcall/config/{client_id}")
@@ -301,6 +356,17 @@ async def update_config(
         current_user.full_name = owner_name
         config.client_name = owner_name
 
+    mode = config.call_handling_mode or MODE_NOTIFY
+    mode_changed = False
+    if updates.call_handling_mode is not None:
+        if updates.call_handling_mode not in CALL_HANDLING_MODES:
+            raise HTTPException(status_code=422, detail="Choose a valid call handling option.")
+        mode_changed = updates.call_handling_mode != mode
+        mode = updates.call_handling_mode
+        if mode_changed and not config.retell_agent_id:
+            raise HTTPException(status_code=409, detail="This RootCaller number is not connected to a screening agent yet.")
+
+    new_cell = config.client_cell
     if updates.client_cell is not None:
         transfer_number = (
             normalize_transfer_number(updates.client_cell)
@@ -309,69 +375,77 @@ async def update_config(
         )
         if transfer_number == phone.phone_number:
             raise HTTPException(status_code=422, detail="Forwarding number cannot be your Shield number.")
-
-        transfer_login = None
+        if transfer_number and transfer_number == normalize_caller(config.transfer_number or ""):
+            raise HTTPException(status_code=422, detail="Your phone number and your secondary number must be different.")
         if transfer_number:
-            if not phone.telnyx_connection_id:
+            # Trusted contacts are connected to this number, so its Telnyx calling setup is checked here.
+            prepare_outbound_calling(db, phone, current_user)
+            if not config.retell_agent_id:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="This RootCaller number is missing its Telnyx SIP connection link. Contact support before enabling transfers."
+                    detail="This RootCaller number is not connected to a Retell screening agent yet."
                 )
             try:
-                telnyx = TelnyxService()
-                transfer_login = telnyx.trunk_username(phone.telnyx_connection_id)
-                if not transfer_login:
-                    # Older trunks have no SIP login on Telnyx and Retell holds a password we
-                    # never stored. Set one known login on both sides (Retell first).
-                    sip_user, sip_pass = telnyx_sip_login(current_user.id)
-                    RetellService().update_phone_number(
-                        phone.phone_number, auth_username=sip_user, auth_password=sip_pass
-                    )
-                    telnyx.set_trunk_credentials(phone.telnyx_connection_id, sip_user, sip_pass)
-                    transfer_login = sip_user
-                    log.info("Repaired SIP login for trunk %s", phone.telnyx_connection_id)
-                telnyx.ensure_outbound_voice_profile(phone.telnyx_connection_id)
-            except (RuntimeError, ValueError, requests.RequestException) as exc:
-                db.rollback()
-                log.exception("Failed to ensure Telnyx outbound profile for client %s", client_id)
-                raise HTTPException(
-                    status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail="Your transfer number was not saved because Telnyx outbound calling is not configured. Please try again or contact support."
-                ) from exc
-
-        if config.retell_agent_id:
-            try:
-                retell = RetellService()
-                # The number is written straight into the agent's transfer function.
-                retell.set_forwarding_number(config.retell_agent_id, transfer_number or None)
-                if transfer_number:
-                    try:
-                        retell.ensure_inbound_webhook(
-                            phone.phone_number,
-                            f"{settings.APP_BASE_URL.rstrip('/')}/retell/rootcall-inbound",
-                        )
-                    except (RuntimeError, ValueError, requests.RequestException):
-                        # Only trusted-caller routing needs the webhook; the number is already saved.
-                        log.exception("Could not ensure inbound webhook for client %s", client_id)
-            except (RuntimeError, ValueError, requests.RequestException) as exc:
-                db.rollback()
-                log.exception("Failed to update Retell transfer for client %s", client_id)
-                raise HTTPException(
-                    status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail="Your transfer number was not saved because Retell could not be updated. Please try again."
-                ) from exc
-        elif transfer_number:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="This RootCaller number is not connected to a Retell screening agent yet."
-            )
-
+                RetellService().ensure_inbound_webhook(
+                    phone.phone_number, f"{settings.APP_BASE_URL.rstrip('/')}/retell/rootcall-inbound")
+            except (RuntimeError, ValueError, requests.RequestException):
+                # Only trusted-caller routing needs the webhook; the number is still saved.
+                log.exception("Could not ensure inbound webhook for client %s", client_id)
         config.client_cell = transfer_number or ""
+        new_cell = config.client_cell
         log.info(
             "Updated customer transfer destination for client %s: %s",
             client_id,
             "configured" if transfer_number else "cleared"
         )
+
+    # Secondary number: where the AI may connect callers who pass screening (paid add-on).
+    secondary = normalize_caller(config.transfer_number or "") if config.transfer_number else None
+    secondary_changed = False
+    if updates.transfer_number is not None:
+        secondary = normalize_transfer_number(updates.transfer_number) if updates.transfer_number.strip() else None
+        secondary_changed = secondary != (config.transfer_number or None)
+        if secondary and secondary == phone.phone_number:
+            raise HTTPException(status_code=422, detail="The secondary number cannot be your Shield number.")
+        if secondary and secondary == normalize_caller(new_cell or ""):
+            raise HTTPException(status_code=422, detail="The secondary number must be different from your own phone number, or calls could loop.")
+    if mode == MODE_TRANSFER:
+        if not (config.live_transfer_enabled or user_is_billing_exempt(current_user)):
+            raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                                detail="Live call transfer is a paid add-on. It is not on your plan yet.")
+        if not secondary:
+            raise HTTPException(status_code=422, detail="Add a secondary phone number before turning on live transfer.")
+    if (mode_changed or secondary_changed) and config.retell_agent_id:
+        try:
+            retell = RetellService()
+            if mode == MODE_TRANSFER:
+                login = prepare_outbound_calling(db, phone, current_user)
+                retell.set_forwarding_number(
+                    config.retell_agent_id, secondary,
+                    custom_sip_headers={"X-Telnyx-Username": login} if login else None)
+            elif mode_changed:
+                retell.set_forwarding_number(config.retell_agent_id, None)
+            if mode_changed:
+                retell.update_screening_identity(
+                    config.retell_agent_id, (config.client_name or current_user.full_name or "").strip(),
+                    can_transfer=(mode == MODE_TRANSFER))
+        except (RuntimeError, ValueError, requests.RequestException) as exc:
+            db.rollback()
+            log.exception("Failed to switch call handling for client %s", client_id)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Your call handling was not changed because Retell could not be updated. Please try again."
+            ) from exc
+    if mode_changed:
+        config.call_handling_mode = mode
+    if secondary_changed:
+        config.transfer_number = secondary or None
+    if updates.email_alerts_enabled is not None:
+        config.email_alerts_enabled = updates.email_alerts_enabled
+    if updates.push_alerts_enabled is not None:
+        config.push_alerts_enabled = updates.push_alerts_enabled
+    if updates.sms_hide_details is not None:
+        config.sms_hide_details = updates.sms_hide_details
     if updates.sms_alerts_enabled is not None:
         config.sms_alerts_enabled = updates.sms_alerts_enabled
     if updates.alert_on_spam is not None:
@@ -487,8 +561,8 @@ async def add_trusted_contact(
     if len(name) > 100:
         raise HTTPException(status_code=422, detail="Contact names must be 100 characters or fewer.")
     if normalized not in (config.trusted_contacts or []):
-        if len(config.trusted_contacts or []) >= 100:
-            raise HTTPException(status_code=422, detail="You can save up to 100 trusted contacts.")
+        if len(config.trusted_contacts or []) >= TRUSTED_CONTACT_LIMIT:
+            raise HTTPException(status_code=422, detail=f"You can save up to {TRUSTED_CONTACT_LIMIT} trusted contacts.")
         config.trusted_contacts = [*(config.trusted_contacts or []), normalized]
     saved = db.query(TrustedContact).filter(
         TrustedContact.rootcall_config_id == config.id,
@@ -503,6 +577,81 @@ async def add_trusted_contact(
     db.commit()
     
     return {"success": True}
+
+
+TRUSTED_CONTACT_LIMIT = 500
+
+
+@router.post("/api/rootcall/trusted-contacts/{client_id}/bulk")
+async def add_trusted_contacts_bulk(
+    client_id: int,
+    payload: TrustedContactBulk,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Add many trusted contacts at once from a contact file, pasted list or picker - AUTHENTICATED"""
+    if current_user.id != client_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot modify other user's contacts")
+    rate_limit.enforce("contacts-bulk", f"user:{current_user.id}", 20, 3600)
+
+    pairs = []
+    if payload.text:
+        pairs.extend(contact_import.parse_contacts(payload.text))
+    for item in (payload.contacts or [])[:5000]:
+        pairs.append(((item.name or ""), item.phone_number))
+    if not pairs:
+        raise HTTPException(status_code=422, detail="We couldn't find any phone numbers in that. Use a contacts file (.vcf or .csv) or one contact per line.")
+
+    phone = db.query(PhoneNumber).filter(PhoneNumber.user_id == client_id).first()
+    if not phone:
+        raise HTTPException(status_code=404, detail="No phone number")
+    config = db.query(RootCallConfig).filter(
+        RootCallConfig.phone_number_id == phone.id
+    ).with_for_update().first()
+    if not config:
+        raise HTTPException(status_code=404, detail="No config")
+
+    own_numbers = {phone.phone_number, normalize_caller(config.client_cell or "")}
+    saved_numbers = list(config.trusted_contacts or [])
+    saved_set = set(saved_numbers)
+    rows = {t.phone_number: t for t in db.query(TrustedContact).filter(
+        TrustedContact.rootcall_config_id == config.id).order_by(TrustedContact.id)}
+    seen, added, updated, invalid, own, over_limit = set(), 0, 0, 0, 0, 0
+    for raw_name, raw_phone in pairs:
+        normalized = normalize_caller(raw_phone or "")
+        if not normalized:
+            invalid += 1
+            continue
+        if normalized in own_numbers:
+            own += 1
+            continue
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        name = (raw_name or "").strip()[:100]
+        if normalized not in saved_set:
+            if len(saved_numbers) >= TRUSTED_CONTACT_LIMIT:
+                over_limit += 1
+                continue
+            saved_numbers.append(normalized)
+            saved_set.add(normalized)
+            added += 1
+        else:
+            updated += 1
+        row = rows.get(normalized)
+        if row:
+            if name:
+                row.name = name
+            row.is_active = True
+        else:
+            db.add(TrustedContact(rootcall_config_id=config.id, phone_number=normalized, name=name))
+    config.trusted_contacts = saved_numbers
+    db.commit()
+    return {
+        "success": True, "added": added, "already_saved": updated, "invalid": invalid,
+        "own_numbers": own, "over_limit": over_limit, "total": len(saved_numbers),
+        "limit": TRUSTED_CONTACT_LIMIT,
+    }
 
 
 @router.delete("/api/rootcall/trusted-contacts/{client_id}/{phone_number}")
@@ -825,7 +974,7 @@ async def provision_rootcall(
         
         # Bind the agent to the protected account holder from the authenticated account.
         owner_name = (current_user.full_name or "").strip()
-        scam_prompt = build_scam_screening_prompt(owner_name, SCREENING_HANDBOOK)
+        scam_prompt = build_scam_screening_prompt(owner_name, SCREENING_HANDBOOK, can_transfer=False)
 
         llm_id = retell.create_llm(
             general_prompt=scam_prompt,

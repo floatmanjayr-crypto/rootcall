@@ -55,6 +55,8 @@ const shots = process.env.ROOTCALL_SHOTS || '';
                     result = [];
                 } else if (path === '/api/rootcall/live-calls') {
                     result = [];
+                } else if (path === '/api/push/config') {
+                    result = { enabled: false, public_key: '', devices: 0 };
                 } else if (path === '/api/payments/status') {
                     result = { managed: true, status: 'active', needs_attention: false, cancel_at_period_end: false, service_policy: 'warnings_only' };
                 } else {

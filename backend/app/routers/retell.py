@@ -1,5 +1,5 @@
 """Retell.ai Router for Conversational AI"""
-from fastapi import APIRouter, Request, HTTPException, Depends
+from fastapi import APIRouter, BackgroundTasks, Request, HTTPException, Depends
 from sqlalchemy.orm import Session
 from datetime import datetime
 import json
@@ -12,13 +12,14 @@ from app.models.phone_number import PhoneNumber
 from app.models.ai_agent import AIAgent
 from app.models.rootcall_config import RootCallConfig
 from app.services.retell_service import RetellService
+from app.services import call_alerts
 from app.core.deps import require_operator
 
 router = APIRouter(prefix="/retell", tags=["Retell"])
 log = logging.getLogger(__name__)
 
 @router.post("/webhook")
-async def handle_retell_webhook(request: Request, db: Session = Depends(get_db)):
+async def handle_retell_webhook(request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     """Handle Retell webhooks (call events)"""
     
     body = await request.body()
@@ -108,6 +109,17 @@ async def handle_retell_webhook(request: Request, db: Session = Depends(get_db))
                     call.screening_action = "trusted_transfer"
             call.ended_at = call.ended_at or datetime.utcnow()
     db.commit()
+
+    if event_type == "call_analyzed" and config:
+        try:
+            from app.models.user import User
+            plan = call_alerts.plan_alerts(
+                db, call, config, db.get(User, call.user_id), db.get(PhoneNumber, call.phone_number_id))
+            if plan:
+                background_tasks.add_task(call_alerts.deliver, plan)
+        except Exception:
+            # Alerts are best effort. The call record is already saved.
+            log.exception("Could not prepare the call alert for %s", call_id)
 
     return {"status": "ok"}
 

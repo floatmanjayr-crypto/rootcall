@@ -209,7 +209,7 @@ def _provision_customer(db: Session, user: User):
         if not onboarding.llm_id:
             with resource_creation(db, onboarding, "screening_llm"):
                 onboarding.llm_id = retell.create_llm(
-                    build_scam_screening_prompt(user.full_name, SCREENING_HANDBOOK),
+                    build_scam_screening_prompt(user.full_name, SCREENING_HANDBOOK, can_transfer=False),
                     begin_message=SCREENING_GREETING,
                 )
                 if not onboarding.llm_id:
@@ -227,8 +227,9 @@ def _provision_customer(db: Session, user: User):
         onboarding.activation_updated_at = datetime.utcnow()
         db.commit()
         if not onboarding.transfer_ready:
+            # New accounts start in screen-and-notify mode: no transfer function on the agent.
             retell.configure_transfer_tool(
-                onboarding.agent_id, onboarding.forwarding_number,
+                onboarding.agent_id, None,
                 custom_sip_headers={"X-Telnyx-Username": sip_username},
             )
             retell.configure_call_webhook(

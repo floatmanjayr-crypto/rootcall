@@ -6,6 +6,7 @@ import httpx
 import asyncio
 from openai import OpenAI
 from app.config import settings
+from app.services.telnyx_signature import require_telnyx_signature
 from app.database import get_db
 from app.models.call import Call
 from app.models.phone_number import PhoneNumber
@@ -87,7 +88,7 @@ async def get_ai_response(user_message: str, call_control_id: str, system_prompt
         log.error("OpenAI failed: %s", e)
         return "I'm sorry, could you repeat that?"
 
-@router.post("/voice")
+@router.post("/voice", dependencies=[Depends(require_telnyx_signature)])
 async def telnyx_voice_webhook(request: Request, db: Session = Depends(get_db)):
     body = await request.json()
     
@@ -192,6 +193,6 @@ async def telnyx_voice_webhook(request: Request, db: Session = Depends(get_db)):
     
     return {"ok": True}
 
-@router.post("/messaging")
+@router.post("/messaging", dependencies=[Depends(require_telnyx_signature)])
 async def telnyx_msg_webhook(request: Request):
     return {"ok": True}

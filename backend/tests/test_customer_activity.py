@@ -215,7 +215,7 @@ class CustomerActivityTest(unittest.TestCase):
         self.assertEqual(self.client.post("/api/rootcall/trusted-contacts/1", json={
             "phone_number": "+12025550101", "name": "x" * 101,
         }).status_code, 422)
-        self.config.trusted_contacts = [f"+1202555{index:04d}" for index in range(100)]
+        self.config.trusted_contacts = [f"+1202555{index:04d}" for index in range(rootcall_portal.TRUSTED_CONTACT_LIMIT)]
         self.db.commit()
         self.assertEqual(self.client.post("/api/rootcall/trusted-contacts/1", json={
             "phone_number": "+12025550999",

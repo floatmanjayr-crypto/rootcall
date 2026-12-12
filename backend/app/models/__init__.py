@@ -25,5 +25,7 @@ from app.models.legal_acceptance import LegalAcceptance
 __all__.append("LegalAcceptance")
 
 from app.models.callback_request import CallbackRequest
+from app.models.push_subscription import PushSubscription
 
 __all__.append("CallbackRequest")
+__all__.append("PushSubscription")

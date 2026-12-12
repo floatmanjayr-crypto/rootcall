@@ -3,8 +3,10 @@ import logging
 from fastapi import FastAPI, Request, Depends
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
+from app.security_http import SecurityHeadersMiddleware, allowed_origins
 from app.database import engine, Base
 from app.deployment_checks import log_deployment_readiness, register_error_handlers
 from app.activation_worker import embedded_enabled, start_embedded
@@ -15,7 +17,7 @@ from app.core.deps import require_operator
 from sqlalchemy import inspect, text
 from app.routers import rootcall_portal
 from app.routers import payments, number_management, auth, admin
-from app.routers import live_calls, onboarding, trusted_inbound, legal, support, forwarding
+from app.routers import live_calls, onboarding, trusted_inbound, legal, support, forwarding, push
 
 # Import routers
 from app.routers import (
@@ -40,7 +42,11 @@ from app.routers.rootcall_screen import router as rootcall_screen_router
 app = FastAPI(
     title="VoIP Platform API",
     description="Complete VoIP platform with conversational AI",
-    version="1.0.0"
+    version="1.0.0",
+    # The interactive docs list every endpoint. Off unless DEBUG is on.
+    docs_url="/docs" if settings.DEBUG else None,
+    redoc_url="/redoc" if settings.DEBUG else None,
+    openapi_url="/openapi.json" if settings.DEBUG else None,
 )
 register_error_handlers(app)
 
@@ -50,6 +56,15 @@ def apply_pending_schema_upgrades():
     # Runs first so the readiness check and activation runner see the upgraded schema.
     if auto_migrate_enabled() and engine.dialect.name == "postgresql":
         upgrade_schema(engine)
+
+
+@app.on_event("startup")
+def warn_about_unsigned_webhooks():
+    from app.services.telnyx_signature import enforced
+    if not enforced():
+        logging.getLogger(__name__).warning(
+            "TELNYX_PUBLIC_KEY is not set, so Telnyx webhooks are NOT being verified. "
+            "Set it on Render (Telnyx Mission Control > Keys & Credentials > Public Key).")
 
 
 @app.on_event("startup")
@@ -99,14 +114,16 @@ def ensure_rootcall_voice_column():
         logging.getLogger(__name__).exception("RootCall voice preference migration failed")
         raise
 
-# CORS middleware
+# CORS: only our own sites may call the API from a browser. Phone apps and
+# webhooks are not browsers, so they are unaffected. Add more with CORS_ORIGINS.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins(settings.APP_BASE_URL),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Mount static files FIRST - before routers
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -136,6 +153,7 @@ app.include_router(trusted_inbound.router)
 app.include_router(legal.router)
 app.include_router(support.router)
 app.include_router(forwarding.router)
+app.include_router(push.router)
 
 @app.get("/")
 async def root():
@@ -152,6 +170,18 @@ async def health():
 @app.get("/login.html", include_in_schema=False)
 def login_redirect():
     return RedirectResponse(url="/static/login.html")
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    # Served from the site root so it can control every page. Never cached, so updates apply at once.
+    return FileResponse("static/sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest():
+    return FileResponse("static/manifest.webmanifest", media_type="application/manifest+json")
+
 
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon_redirect():

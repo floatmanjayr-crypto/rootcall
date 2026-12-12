@@ -49,6 +49,10 @@ class Settings:
     RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
     SENDGRID_API_KEY: str = os.getenv("SENDGRID_API_KEY", "")
     SENDER_EMAIL: str = os.getenv("SENDER_EMAIL", "no-reply@rootcaller.com")
+    # Phone notifications (Web Push). Generate with scripts/generate_vapid_keys.py.
+    VAPID_PUBLIC_KEY: str = os.getenv("VAPID_PUBLIC_KEY", "")
+    VAPID_PRIVATE_KEY: str = os.getenv("VAPID_PRIVATE_KEY", "")
+    VAPID_SUBJECT: str = os.getenv("VAPID_SUBJECT", "mailto:support@rootcaller.com")
     SUPPORT_EMAIL: str = os.getenv("SUPPORT_EMAIL", "support@rootcaller.com")
 
     # Public base URL used to build links in emails (e.g. https://rootcaller.com).

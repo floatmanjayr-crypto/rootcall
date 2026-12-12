@@ -210,3 +210,14 @@ class IconTest(unittest.TestCase):
         manifest = TestClient(app).get("/manifest.webmanifest").json()
         self.assertIn("maskable", {i["purpose"] for i in manifest["icons"]})
         self.assertIn("/static/badge-96.png", open(os.path.join(static, "sw.js")).read())
+
+
+class InstallPromptPlacementTest(unittest.TestCase):
+    def test_prompt_is_on_the_dashboard_and_the_final_setup_screen(self):
+        static = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
+        portal = open(os.path.join(static, "client-portal.html")).read()
+        setup = open(os.path.join(static, "setup.html")).read()
+        for page in (portal, setup):
+            self.assertIn("/static/install-prompt.js", page)
+            self.assertIn('id="install-prompt"', page.replace("id: 'install-prompt'", 'id="install-prompt"'))
+        self.assertIn("RootCallerInstall.render", setup)

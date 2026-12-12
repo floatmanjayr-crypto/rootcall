@@ -1473,6 +1473,7 @@
             <span id="dashboard-error-message"></span>
             <button type="button" class="btn btn-outline" onclick="loadData()">Retry</button>
         </div>
+        <div id="install-prompt" style="margin: 1rem 2rem;"></div>
         <div id="billing-notice" class="info-badge" role="status" hidden style="margin: 1rem 2rem; flex-wrap: wrap;">
             <span id="billing-notice-text"></span>
             <button type="button" class="btn btn-outline" onclick="showPage('settings')">View billing</button>
@@ -3580,6 +3581,8 @@
             }
         });
     </script>
+    <script src="/static/install-prompt.js"></script>
+    <script>RootCallerInstall.render(document.getElementById('install-prompt'));</script>
     <script type="module" src="/static/live-calls.js"></script>
 </body>
 </html>

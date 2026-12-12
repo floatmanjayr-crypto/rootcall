@@ -190,3 +190,23 @@ class PwaFilesTest(unittest.TestCase):
         data = manifest.json()
         self.assertEqual(data["display"], "standalone")
         self.assertTrue(all(client.get(icon["src"]).status_code == 200 for icon in data["icons"]))
+
+
+class IconTest(unittest.TestCase):
+    def test_icons_suit_each_platform(self):
+        from PIL import Image
+        static = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
+        # iOS paints transparent pixels black, so the Home Screen icon must be opaque and square.
+        touch = Image.open(os.path.join(static, "apple-touch-icon.png"))
+        self.assertEqual(touch.size, (180, 180))
+        self.assertEqual(touch.mode, "RGB")
+        # Android's status-bar badge uses only the transparency, so it needs a clear background.
+        badge = Image.open(os.path.join(static, "badge-96.png")).convert("RGBA")
+        self.assertEqual(badge.getpixel((0, 0))[3], 0)
+        self.assertGreater(badge.getpixel((48, 30))[3], 200)
+        maskable = Image.open(os.path.join(static, "icon-maskable-512.png"))
+        self.assertEqual(maskable.mode, "RGB")
+        from app.main import app
+        manifest = TestClient(app).get("/manifest.webmanifest").json()
+        self.assertIn("maskable", {i["purpose"] for i in manifest["icons"]})
+        self.assertIn("/static/badge-96.png", open(os.path.join(static, "sw.js")).read())

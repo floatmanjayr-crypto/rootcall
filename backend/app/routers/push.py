@@ -2,7 +2,7 @@
 import logging
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -40,13 +40,10 @@ def push_config(current_user: User = Depends(get_current_active_user), db: Sessi
 
 
 @router.post("/subscribe")
-def subscribe(body: SubscribeRequest, request: Request, current_user: User = Depends(get_current_active_user),
+def subscribe(body: SubscribeRequest, current_user: User = Depends(get_current_active_user),
               db: Session = Depends(get_db)):
     if not push.configured():
         raise HTTPException(status_code=503, detail="Phone notifications are not available yet.")
-    agent = request.headers.get("user-agent", "")
-    if not push.is_phone(agent):
-        raise HTTPException(status_code=422, detail="Notifications are sent to your phone. Open RootCaller on your phone to turn them on.")
     if not push.allowed_endpoint(body.endpoint):
         raise HTTPException(status_code=422, detail="That device is not supported for notifications.")
     rate_limit.enforce("push-subscribe", f"user:{current_user.id}", 20, 3600)
@@ -55,11 +52,10 @@ def subscribe(body: SubscribeRequest, request: Request, current_user: User = Dep
     if sub:  # same browser, possibly a different account signed in now
         sub.user_id = current_user.id
         sub.p256dh, sub.auth = body.keys.p256dh, body.keys.auth
-        sub.user_agent = agent[:300] or None
     else:
         db.add(PushSubscription(
             user_id=current_user.id, endpoint=body.endpoint, p256dh=body.keys.p256dh,
-            auth=body.keys.auth, user_agent=agent[:300] or None))
+            auth=body.keys.auth, user_agent=(body.user_agent or "")[:300] or None))
     db.flush()
     mine = db.query(PushSubscription).filter(PushSubscription.user_id == current_user.id) \
         .order_by(PushSubscription.created_at.desc(), PushSubscription.id.desc()).all()

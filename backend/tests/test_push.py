@@ -18,8 +18,6 @@ from app.core.deps import get_current_active_user
 from app.services import call_alerts, push
 
 GOOD = "https://fcm.googleapis.com/fcm/send/abc123"
-PHONE = {"User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile Safari/537.36"}
-DESKTOP = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36"}
 
 
 class EndpointRulesTest(unittest.TestCase):
@@ -74,41 +72,31 @@ class PushApiTest(unittest.TestCase):
             self.assertEqual(self.client.get("/api/push/config").json()["enabled"], False)
 
     def test_subscribe_is_saved_once_and_moves_between_accounts(self):
-        self.assertEqual(self.client.post("/api/push/subscribe", json=self.body(), headers=PHONE).status_code, 200)
-        self.client.post("/api/push/subscribe", json=self.body(), headers=PHONE)
+        self.assertEqual(self.client.post("/api/push/subscribe", json=self.body()).status_code, 200)
+        self.client.post("/api/push/subscribe", json=self.body())
         self.assertEqual(self.db.query(PushSubscription).count(), 1)
         self.user_id = 2
-        self.client.post("/api/push/subscribe", json=self.body(), headers=PHONE)
+        self.client.post("/api/push/subscribe", json=self.body())
         self.assertEqual(self.db.query(PushSubscription).one().user_id, 2)
 
-    def test_desktop_and_tablet_browsers_are_refused(self):
-        self.assertEqual(self.client.post("/api/push/subscribe", json=self.body(), headers=DESKTOP).status_code, 422)
-        ipad = {"User-Agent": "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1"}
-        android_tablet = {"User-Agent": "Mozilla/5.0 (Linux; Android 14; SM-X900) Chrome/120 Safari/537.36"}
-        for agent in (ipad, android_tablet):
-            self.assertEqual(self.client.post("/api/push/subscribe", json=self.body(), headers=agent).status_code, 422)
-        self.assertEqual(self.db.query(PushSubscription).count(), 0)
-        iphone = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1"}
-        self.assertEqual(self.client.post("/api/push/subscribe", json=self.body(), headers=iphone).status_code, 200)
-
     def test_unsupported_endpoint_is_refused(self):
-        r = self.client.post("/api/push/subscribe", json=self.body("https://169.254.169.254/x"), headers=PHONE)
+        r = self.client.post("/api/push/subscribe", json=self.body("https://169.254.169.254/x"))
         self.assertEqual(r.status_code, 422)
         self.assertEqual(self.db.query(PushSubscription).count(), 0)
 
     def test_subscribe_unavailable_without_keys(self):
         with patch.object(push_router.settings, "VAPID_PRIVATE_KEY", ""):
-            self.assertEqual(self.client.post("/api/push/subscribe", json=self.body(), headers=PHONE).status_code, 503)
+            self.assertEqual(self.client.post("/api/push/subscribe", json=self.body()).status_code, 503)
 
     def test_device_limit_keeps_the_newest(self):
         for i in range(push.MAX_DEVICES_PER_USER + 2):
-            self.client.post("/api/push/subscribe", json=self.body(f"https://fcm.googleapis.com/fcm/send/d{i}"), headers=PHONE)
+            self.client.post("/api/push/subscribe", json=self.body(f"https://fcm.googleapis.com/fcm/send/d{i}"))
         endpoints = {s.endpoint for s in self.db.query(PushSubscription)}
         self.assertEqual(len(endpoints), push.MAX_DEVICES_PER_USER)
         self.assertIn(f"https://fcm.googleapis.com/fcm/send/d{push.MAX_DEVICES_PER_USER + 1}", endpoints)
 
     def test_unsubscribe_only_removes_own_device(self):
-        self.client.post("/api/push/subscribe", json=self.body(), headers=PHONE)
+        self.client.post("/api/push/subscribe", json=self.body())
         self.user_id = 2
         self.client.post("/api/push/unsubscribe", json={"endpoint": GOOD})
         self.assertEqual(self.db.query(PushSubscription).count(), 1)
@@ -118,7 +106,7 @@ class PushApiTest(unittest.TestCase):
 
     def test_test_notification_needs_a_device_and_reports_delivery(self):
         self.assertEqual(self.client.post("/api/push/test").status_code, 404)
-        self.client.post("/api/push/subscribe", json=self.body(), headers=PHONE)
+        self.client.post("/api/push/subscribe", json=self.body())
         with patch.object(push, "deliver_to_user", return_value=1) as deliver:
             r = self.client.post("/api/push/test")
         self.assertEqual(r.json(), {"sent": 1})
@@ -136,9 +124,7 @@ class DeliveryTest(unittest.TestCase):
         self.db.add(User(id=1, email="a@example.com", hashed_password="x"))
         for n in ("live", "dead", "flaky"):
             self.db.add(PushSubscription(user_id=1, endpoint=f"https://fcm.googleapis.com/fcm/send/{n}",
-                                         p256dh="p", auth="a", user_agent=PHONE["User-Agent"]))
-        self.db.add(PushSubscription(user_id=1, endpoint="https://fcm.googleapis.com/fcm/send/desk",
-                                     p256dh="p", auth="a", user_agent=DESKTOP["User-Agent"]))
+                                         p256dh="p", auth="a"))
         self.db.commit()
         for target, value in ((push.settings, ("VAPID_PUBLIC_KEY", "pub")), (push.settings, ("VAPID_PRIVATE_KEY", "priv"))):
             p = patch.object(target, value[0], value[1]); p.start(); self.addCleanup(p.stop)
@@ -154,7 +140,7 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(sent, 1)
         self.db.expire_all()
         remaining = {s.endpoint.rsplit("/", 1)[1] for s in self.db.query(PushSubscription)}
-        self.assertEqual(remaining, {"live", "flaky"})  # the old desktop registration is dropped, never sent to
+        self.assertEqual(remaining, {"live", "flaky"})
 
     def test_nothing_sent_when_keys_missing(self):
         with patch.object(push.settings, "VAPID_PRIVATE_KEY", ""), patch.object(push, "send") as send:

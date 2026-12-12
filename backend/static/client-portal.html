@@ -3353,7 +3353,12 @@
             const status = document.getElementById('push-status');
             const show = (id, on) => { document.getElementById(id).hidden = !on; };
             show('push-on', false); show('push-test', false); show('push-off', false); show('push-ios', false);
-            const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+            const iphone = /iPhone|iPod/.test(navigator.userAgent);
+            const phone = iphone || (/Android/.test(navigator.userAgent) && /Mobile/.test(navigator.userAgent));
+            if (!phone) {
+                status.textContent = 'Notifications are sent to your phone. Open RootCaller on your phone and turn them on from this page.';
+                return;
+            }
             const installed = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
             if (!pushSupported()) {
                 if (iphone && !installed) {

@@ -14,6 +14,14 @@ PUSH_HOST_SUFFIXES = (".googleapis.com", ".mozilla.com", ".push.apple.com", ".no
 MAX_DEVICES_PER_USER = 10
 
 
+def is_phone(user_agent: str | None) -> bool:
+    """Notifications are for phones only. iPhone, iPod and Android phones qualify; desktops and tablets do not."""
+    ua = user_agent or ""
+    if "iPhone" in ua or "iPod" in ua:
+        return True
+    return "Android" in ua and "Mobile" in ua
+
+
 def configured() -> bool:
     return bool(settings.VAPID_PUBLIC_KEY and settings.VAPID_PRIVATE_KEY)
 
@@ -64,6 +72,9 @@ def deliver_to_user(user_id: int, payload: dict) -> int:
     sent = 0
     try:
         for sub in db.query(PushSubscription).filter(PushSubscription.user_id == user_id).all():
+            if not is_phone(sub.user_agent):
+                db.delete(sub)  # registered before notifications became phone-only
+                continue
             result = send({"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}}, payload)
             if result == "ok":
                 sub.last_success_at = datetime.utcnow()

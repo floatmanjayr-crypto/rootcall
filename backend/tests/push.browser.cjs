@@ -6,8 +6,10 @@ const CONFIG = { line_configured: true, client_cell: '+12025550199', trusted_con
     voice_id: '', call_handling_mode: 'screen_and_notify', transfer_number: '', live_transfer_available: false,
     email_alerts_enabled: true, sms_hide_details: true };
 
-async function open(browser, { enabled, support, permission, width }) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+const PHONE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36';
+
+async function open(browser, { enabled, support, permission, width, userAgent = PHONE_UA }) {
+    const page = await (await browser.newContext({ viewport: { width, height: 900 }, userAgent })).newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
@@ -73,6 +75,14 @@ async function open(browser, { enabled, support, permission, width }) {
             await page.getByText('Notifications are off for this device.').waitFor();
             assert.equal(state.unsubscribed.length, 1);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'no horizontal overflow');
+            assert.deepEqual(errors, []);
+            await page.close();
+
+            // desktop: no buttons, points to the phone
+            ({ page, errors } = await open(browser, { enabled: true, support: true, permission: 'default', width,
+                userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' }));
+            await page.locator('#push-status').filter({ hasText: /sent to your phone/ }).waitFor();
+            for (const id of ['push-on', 'push-test', 'push-off']) assert.equal(await page.locator('#' + id).isVisible(), false);
             assert.deepEqual(errors, []);
             await page.close();
 

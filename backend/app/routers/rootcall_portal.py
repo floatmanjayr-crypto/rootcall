@@ -92,6 +92,7 @@ class ConfigUpdate(BaseModel):
     call_handling_mode: Optional[str] = None
     transfer_number: Optional[str] = None
     email_alerts_enabled: Optional[bool] = None
+    push_alerts_enabled: Optional[bool] = None
     sms_hide_details: Optional[bool] = None
 
 class TrustedContactAdd(BaseModel):
@@ -192,6 +193,7 @@ async def get_config(
         "transfer_number": config.transfer_number or "",
         "live_transfer_available": bool(config.live_transfer_enabled or user_is_billing_exempt(current_user)),
         "email_alerts_enabled": config.email_alerts_enabled is not False,
+        "push_alerts_enabled": config.push_alerts_enabled is not False,
         "sms_hide_details": config.sms_hide_details is not False,
         "trusted_routing_enabled": config.trusted_routing_enabled,
         "line_configured": bool(
@@ -440,6 +442,8 @@ async def update_config(
         config.transfer_number = secondary or None
     if updates.email_alerts_enabled is not None:
         config.email_alerts_enabled = updates.email_alerts_enabled
+    if updates.push_alerts_enabled is not None:
+        config.push_alerts_enabled = updates.push_alerts_enabled
     if updates.sms_hide_details is not None:
         config.sms_hide_details = updates.sms_hide_details
     if updates.sms_alerts_enabled is not None:

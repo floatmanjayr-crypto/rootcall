@@ -6,6 +6,10 @@
     <meta name="theme-color" content="#0d3d2f">
     <meta name="robots" content="noindex">
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="RootCaller">
     <link rel="stylesheet" href="/static/rootcall.css">
     <title>RootCaller - AI Scam Screening Dashboard</title>
     <link rel="stylesheet" href="/static/live-calls.css">
@@ -1822,6 +1826,22 @@
                         </div>
                     </div>
 
+                    <div class="card" id="push-card">
+                        <h3 class="card-title">
+                            <i class="fas fa-bell"></i> Phone notifications
+                        </h3>
+                        <p class="field-hint" style="margin-top:0">Get a notification on this device when RootCaller screens a call. It's free and works without an app.</p>
+                        <p id="push-status" role="status" class="field-hint"></p>
+                        <div id="push-ios" class="field-hint" hidden>
+                            <strong>On iPhone:</strong> tap the Share button in Safari, choose <em>Add to Home Screen</em>, then open RootCaller from your Home Screen and come back to this page.
+                        </div>
+                        <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+                            <button type="button" id="push-on" class="btn btn-primary" onclick="enablePush()" hidden>Turn on notifications</button>
+                            <button type="button" id="push-test" class="btn btn-outline" onclick="testPush()" hidden>Send a test</button>
+                            <button type="button" id="push-off" class="btn btn-outline" onclick="disablePush()" hidden>Turn off on this device</button>
+                        </div>
+                    </div>
+
                     <div class="card" id="call-handling-card">
                         <h3 class="card-title">
                             <i class="fas fa-route"></i> How RootCaller handles calls
@@ -2589,6 +2609,7 @@
                     document.getElementById('email-alerts').checked = config.email_alerts_enabled !== false;
                     document.getElementById('hide-sms-details').checked = config.sms_hide_details !== false;
                     syncHandlingUI();
+                    refreshPushCard();
                     CURRENT_VOICE_ID = config.voice_id || '11labs-Adrian';
                     const list = document.getElementById('contacts-list');
                     if (config.trusted_contacts && config.trusted_contacts.length > 0) {
@@ -3315,6 +3336,114 @@
             } finally {
                 showLoading(false);
             }
+        }
+
+        const PUSH = { key: '', ready: false };
+
+        function pushBase64ToBytes(value) {
+            const padded = (value + '='.repeat((4 - value.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+            return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
+        }
+
+        function pushSupported() {
+            return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+        }
+
+        async function refreshPushCard() {
+            const status = document.getElementById('push-status');
+            const show = (id, on) => { document.getElementById(id).hidden = !on; };
+            show('push-on', false); show('push-test', false); show('push-off', false); show('push-ios', false);
+            const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+            const installed = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+            if (!pushSupported()) {
+                if (iphone && !installed) {
+                    status.textContent = 'Notifications on iPhone need RootCaller on your Home Screen first.';
+                    show('push-ios', true);
+                } else {
+                    status.textContent = 'This browser does not support notifications. Try Chrome, Edge, Firefox or Safari on iPhone with RootCaller added to the Home Screen.';
+                }
+                return;
+            }
+            let cfg;
+            try {
+                const response = await authFetch(`${API}/api/push/config`);
+                cfg = await response.json();
+            } catch (err) {
+                status.textContent = 'Could not check notification settings. Refresh the page to try again.';
+                return;
+            }
+            if (!cfg.enabled) { status.textContent = 'Phone notifications are not available yet. Text and email alerts still work.'; return; }
+            PUSH.key = cfg.public_key; PUSH.ready = true;
+            if (Notification.permission === 'denied') {
+                status.textContent = 'Notifications are blocked for this site. Allow them in your browser or phone settings, then come back.';
+                return;
+            }
+            const registration = await navigator.serviceWorker.getRegistration('/');
+            const subscription = registration && await registration.pushManager.getSubscription();
+            if (subscription && Notification.permission === 'granted') {
+                status.textContent = 'Notifications are on for this device.';
+                show('push-test', true); show('push-off', true);
+            } else {
+                status.textContent = 'Notifications are off for this device.';
+                show('push-on', true);
+            }
+        }
+
+        async function enablePush() {
+            try {
+                showLoading(true);
+                const registration = await navigator.serviceWorker.register('/sw.js');
+                await navigator.serviceWorker.ready;
+                const permission = await Notification.requestPermission();
+                if (permission !== 'granted') { showToast('Notifications were not allowed', 'error'); return; }
+                const subscription = await registration.pushManager.subscribe({
+                    userVisibleOnly: true, applicationServerKey: pushBase64ToBytes(PUSH.key)
+                });
+                const data = subscription.toJSON();
+                const response = await authFetch(`${API}/api/push/subscribe`, {
+                    method: 'POST',
+                    body: JSON.stringify({ endpoint: data.endpoint, keys: data.keys, user_agent: navigator.userAgent.slice(0, 300) })
+                });
+                if (!response.ok) {
+                    const error = await response.json().catch(() => ({}));
+                    await subscription.unsubscribe();
+                    throw new Error(error.detail || 'Could not turn on notifications');
+                }
+                showToast('Notifications are on', 'success');
+            } catch (err) {
+                showToast('Error: ' + err.message, 'error');
+            } finally {
+                showLoading(false);
+                await refreshPushCard();
+            }
+        }
+
+        async function testPush() {
+            try {
+                const response = await authFetch(`${API}/api/push/test`, { method: 'POST' });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.detail || 'Could not send a test');
+                showToast('Test sent. It should arrive in a few seconds.', 'success');
+            } catch (err) {
+                showToast('Error: ' + err.message, 'error');
+            }
+        }
+
+        async function disablePush() {
+            try {
+                const registration = await navigator.serviceWorker.getRegistration('/');
+                const subscription = registration && await registration.pushManager.getSubscription();
+                if (subscription) {
+                    await authFetch(`${API}/api/push/unsubscribe`, {
+                        method: 'POST', body: JSON.stringify({ endpoint: subscription.endpoint })
+                    });
+                    await subscription.unsubscribe();
+                }
+                showToast('Notifications are off for this device', 'success');
+            } catch (err) {
+                showToast('Error: ' + err.message, 'error');
+            }
+            await refreshPushCard();
         }
 
         function syncHandlingUI() {

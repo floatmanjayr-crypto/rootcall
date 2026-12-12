@@ -3,6 +3,7 @@ import logging
 from fastapi import FastAPI, Request, Depends
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.security_http import SecurityHeadersMiddleware, allowed_origins
@@ -16,7 +17,7 @@ from app.core.deps import require_operator
 from sqlalchemy import inspect, text
 from app.routers import rootcall_portal
 from app.routers import payments, number_management, auth, admin
-from app.routers import live_calls, onboarding, trusted_inbound, legal, support, forwarding
+from app.routers import live_calls, onboarding, trusted_inbound, legal, support, forwarding, push
 
 # Import routers
 from app.routers import (
@@ -152,6 +153,7 @@ app.include_router(trusted_inbound.router)
 app.include_router(legal.router)
 app.include_router(support.router)
 app.include_router(forwarding.router)
+app.include_router(push.router)
 
 @app.get("/")
 async def root():
@@ -168,6 +170,18 @@ async def health():
 @app.get("/login.html", include_in_schema=False)
 def login_redirect():
     return RedirectResponse(url="/static/login.html")
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    # Served from the site root so it can control every page. Never cached, so updates apply at once.
+    return FileResponse("static/sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest():
+    return FileResponse("static/manifest.webmanifest", media_type="application/manifest+json")
+
 
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon_redirect():

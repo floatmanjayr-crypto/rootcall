@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 import requests
 
 from app.config import settings
+from app.services import push
 from app.services.email_service import EmailService, email_configured
 
 log = logging.getLogger(__name__)
@@ -73,7 +74,15 @@ def build_message(from_number: str, summary: str, risk: str, app_url: str, hide_
         "is safe or unsafe. Caller ID can be faked, so if someone claims to be a bank or an agency, "
         "call them back using the number on your card or their official website.</p>"
     )
-    return {"sms": sms, "subject": "RootCaller screened a call", "html": body}
+    if hide_details:
+        push_body = "Open RootCaller to see who called and why."
+    else:
+        push_body = f"{from_number or 'Unknown number'}: {LABELS[risk]}"
+        if summary:
+            push_body += ". " + re.sub(r"\s+", " ", summary).strip()[:140]
+    return {"sms": sms, "subject": "RootCaller screened a call", "html": body,
+            "push": {"title": "RootCaller screened a call", "body": push_body,
+                     "url": "/static/client-portal.html", "tag": ""}}
 
 
 def _sms_from(shield_number: str) -> str:
@@ -103,6 +112,11 @@ def deliver(plan: dict) -> None:
     msg = build_message(plan["from_number"], plan["summary"], plan["risk"], plan["app_url"], plan["hide_details"])
     if plan.get("sms_to"):
         send_sms(plan["sms_to"], msg["sms"], plan["sms_from"])
+    if plan.get("push_user_id"):
+        try:
+            push.deliver_to_user(plan["push_user_id"], msg["push"])
+        except Exception:
+            log.exception("Call alert push failed")
     if plan.get("email_to") and email_configured():
         try:
             EmailService.send_email(plan["email_to"], msg["subject"], msg["html"])
@@ -137,5 +151,6 @@ def plan_alerts(db, call, config, user, phone) -> dict | None:
         "from_number": call.from_number or "", "summary": call.summary or "", "risk": risk,
         "app_url": settings.APP_BASE_URL or "", "hide_details": config.sms_hide_details is not False,
         "sms_to": sms_to, "sms_from": _sms_from(phone.phone_number if phone else ""),
+        "push_user_id": (user.id if user and config.push_alerts_enabled is not False else None),
         "email_to": (user.email if user and config.email_alerts_enabled is not False else None),
     }

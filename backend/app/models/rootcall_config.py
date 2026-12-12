@@ -45,6 +45,7 @@ class RootCallConfig(Base):
     sms_alerts_enabled = Column(Boolean, default=True)
     alert_on_spam = Column(Boolean, default=True)
     alert_on_unknown = Column(Boolean, default=False)
+    push_alerts_enabled = Column(Boolean, nullable=False, default=True, server_default="1")
     email_alerts_enabled = Column(Boolean, nullable=False, default=True, server_default="1")
     # Lock-screen privacy: when true, texts say a call was screened without naming the caller.
     sms_hide_details = Column(Boolean, nullable=False, default=True, server_default="1")

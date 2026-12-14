@@ -17,7 +17,7 @@ from app.models.legal_acceptance import LegalAcceptance
 
 log = logging.getLogger(__name__)
 
-DOCUMENT_VERSION = "2026-11-22"
+DOCUMENT_VERSION = "2026-12-13"
 LEGAL_DIR = Path(__file__).resolve().parents[1] / "legal"
 MARKETING_KEY = "marketing"
 

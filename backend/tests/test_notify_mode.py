@@ -53,6 +53,9 @@ class PromptAndMessageTest(unittest.TestCase):
 
 class AlertFlowTest(unittest.TestCase):
     def setUp(self):
+        sender = patch.dict(os.environ, {"ALERT_SMS_FROM": "+12025550100"})
+        sender.start()
+        self.addCleanup(sender.stop)
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         Base.metadata.create_all(self.engine)
         self.db = sessionmaker(bind=self.engine)()
@@ -98,6 +101,18 @@ class AlertFlowTest(unittest.TestCase):
         self.assertTrue(plan["hide_details"])
         self.assertEqual(plan["risk"], call_alerts.ROUTINE)
         self.analyzed().assert_not_called()  # a repeated webhook does not repeat the alert
+
+    def test_no_text_is_sent_without_a_registered_sender(self):
+        with patch.dict(os.environ, {"ALERT_SMS_FROM": ""}):
+            plan = self.analyzed().call_args[0][0]
+        self.assertIsNone(plan["sms_to"])  # never falls back to an unregistered Shield number
+        self.assertEqual(plan["email_to"], "owner@example.com")
+
+    def test_texts_tell_the_customer_how_to_stop(self):
+        for hide in (True, False):
+            msg = call_alerts.build_message("+12025550123", "Asked about a refund", call_alerts.ROUTINE,
+                                            "https://www.rootcaller.com", hide)
+            self.assertIn("Reply STOP", msg["sms"])
 
     def test_connected_and_trusted_calls_are_not_announced(self):
         self.analyzed(disconnection_reason="call_transfer").assert_not_called()

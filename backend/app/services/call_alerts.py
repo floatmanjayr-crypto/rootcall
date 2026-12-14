@@ -55,11 +55,11 @@ def should_alert(call, config) -> bool:
 def build_message(from_number: str, summary: str, risk: str, app_url: str, hide_details: bool) -> dict:
     link = f"{app_url.rstrip('/')}/static/client-portal.html"
     if hide_details:
-        sms = f"RootCaller screened a call. Open it to see who called and why: {link}"
+        sms = f"RootCaller screened a call. Open it to see who called and why: {link} Reply STOP to opt out."
     else:
         brief = re.sub(r"\s+", " ", summary or "").strip()
         brief = (brief[:110] + "...") if len(brief) > 110 else brief
-        sms = f"RootCaller: call from {from_number or 'unknown'}. {LABELS[risk]}. {brief} {link}".strip()
+        sms = f"RootCaller: call from {from_number or 'unknown'}. {LABELS[risk]}. {brief} {link} Reply STOP to opt out.".strip()
     safe = lambda v: html.escape(v or "")
     number = safe(from_number) or "Unknown number"
     tel = re.sub(r"[^\d+]", "", from_number or "")
@@ -85,8 +85,10 @@ def build_message(from_number: str, summary: str, risk: str, app_url: str, hide_
                      "url": "/static/client-portal.html", "tag": ""}}
 
 
-def _sms_from(shield_number: str) -> str:
-    return os.getenv("ALERT_SMS_FROM", "").strip() or shield_number
+def _sms_from(shield_number: str = "") -> str:
+    """The one registered number alerts are sent from. Shield numbers are not registered for texting,
+    so there is no fallback to them: without ALERT_SMS_FROM no text is sent."""
+    return os.getenv("ALERT_SMS_FROM", "").strip()
 
 
 def send_sms(to_number: str, text: str, from_number: str) -> bool:
@@ -141,6 +143,9 @@ def plan_alerts(db, call, config, user, phone) -> dict | None:
     if not claimed:
         return None
     sms_to = normalize_caller(config.client_cell or "") if config.sms_alerts_enabled else None
+    if sms_to and not _sms_from():
+        log.warning("Text alert skipped: ALERT_SMS_FROM is not set")
+        sms_to = None
     if sms_to:
         today = db.query(Call).filter(
             Call.phone_number_id == call.phone_number_id,

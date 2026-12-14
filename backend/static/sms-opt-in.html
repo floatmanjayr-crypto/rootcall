@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0c3b2e">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <title>How text alerts are turned on · RootCaller</title>
+  <style>
+    :root{--pine:#0c3b2e;--signal:#1f8a5b;--paper:#f2f5f1;--line:#dde5df;--ink:#14201a;--muted:#56655d}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.55}
+    header{padding:1rem 1.5rem;background:#fff;border-bottom:1px solid var(--line)}
+    header a{font-weight:800;color:var(--pine);text-decoration:none;font-size:1.2rem}
+    main{max-width:640px;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+    h1{color:var(--pine);font-size:1.6rem;line-height:1.2;margin:.2rem 0 .6rem}
+    h2{color:var(--pine);font-size:1.05rem;margin:1.6rem 0 .5rem}
+    p{margin:.5rem 0}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:1.1rem 1.2rem;margin:.8rem 0}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+    .row strong{display:block}
+    .row span{color:var(--muted);font-size:.92rem}
+    .field{margin:.9rem 0 .2rem}
+    .field label{display:block;font-weight:600;font-size:.92rem;margin-bottom:.3rem}
+    .field div{border:1px solid #b9c6bd;border-radius:8px;padding:.6rem .75rem;background:#fff}
+    .switch{flex:none;width:46px;height:26px;border-radius:999px;background:var(--signal);position:relative}
+    .switch::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff}
+    .hint{color:var(--muted);font-size:.88rem;margin-top:.8rem}
+    .sms{background:#e9e9eb;border-radius:18px;padding:.7rem .9rem;max-width:30rem;font-size:.95rem}
+    ol{padding-left:1.2rem}
+    li{margin:.3rem 0}
+    footer a{color:var(--signal);font-weight:600}
+  </style>
+</head>
+<body>
+  <header><a href="/">RootCaller</a></header>
+  <main>
+    <h1>How RootCaller text alerts are turned on</h1>
+    <p>RootCaller screens calls for you. If you choose, it also sends you a text when a call has been screened. Text alerts are off for every new account. They start only after the account owner does the steps below.</p>
+
+    <h2>Step 1. Sign in and open Settings</h2>
+    <p>The customer signs in at rootcaller.com and opens the Settings page of their account.</p>
+
+    <h2>Step 2. Enter their own mobile number and switch on SMS Alerts</h2>
+    <div class="card" aria-label="Screenshot of the Settings page">
+      <div class="field">
+        <label>Your mobile number</label>
+        <div>(555) 123-4567</div>
+      </div>
+      <div class="row" style="margin-top:1rem">
+        <div>
+          <strong>SMS Alerts</strong>
+          <span>Get text notifications for screened calls</span>
+        </div>
+        <div class="switch" role="img" aria-label="Switched on"></div>
+      </div>
+      <p class="hint">When you switch this on, RootCaller texts the mobile number above each time it screens a call for you. Message and data rates may apply. Reply STOP to unsubscribe or HELP for help. See our Privacy Policy and Terms.</p>
+    </div>
+
+    <h2>Step 3. What the customer receives</h2>
+    <p>One short text per screened call, sent to the number they entered:</p>
+    <div class="sms">RootCaller screened a call. Open it to see who called and why: https://www.rootcaller.com/static/client-portal.html Reply STOP to opt out.</div>
+
+    <h2>Stopping alerts</h2>
+    <ol>
+      <li>Reply <strong>STOP</strong> to any alert and texts end immediately.</li>
+      <li>Or switch <strong>SMS Alerts</strong> off in Settings.</li>
+      <li>Reply <strong>HELP</strong> for help, or email support@rootcaller.com.</li>
+    </ol>
+    <p class="hint">RootCaller does not send marketing or promotional texts, and never shares or sells phone numbers for marketing.</p>
+
+    <footer class="hint">
+      <a href="/static/legal.html?doc=privacy">Privacy Policy</a> ·
+      <a href="/static/legal.html?doc=terms">Terms of Service</a>
+    </footer>
+  </main>
+</body>
+</html>

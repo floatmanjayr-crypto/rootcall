@@ -32,6 +32,16 @@ We use information to:
 - Prevent fraud, abuse, and unauthorized access.
 - Meet legal and regulatory obligations.
 
+### Text Message (SMS) Alerts
+
+If you choose to turn on text alerts, we send a short text message to the mobile number you enter in Settings each time RootCaller screens a call for you. These messages are account notifications about your own calls. We do not send marketing or promotional texts.
+
+- Text alerts are off until you turn them on and enter your own mobile number.
+- Your mobile number is used only to send you these alerts. We do not sell it or share it with third parties or affiliates for their marketing.
+- Message and data rates may apply. Message frequency depends on how many calls are screened, up to a daily limit.
+- Reply STOP at any time to stop text alerts, or HELP for help. You can also turn text alerts off in Settings, or contact the privacy email below.
+- By default the text does not show the caller's number or what was said, so nothing private appears on your lock screen. You can change this in Settings.
+
 ### 3. Call Audio and Transcripts
 
 Depending on your account settings, RootCaller may process call audio and generate transcripts.
